@@ -1738,7 +1738,10 @@ bool run_service_worker(ServiceWorkerRecord& worker, HTML::EnvironmentSettingsOb
     options.type = worker.worker_type;
     // NB: A service worker has no name; it is started with the scope of its registration as one, which its global's
     //     registration attribute stands for in the worker's agent.
-    if (auto storage_key = StorageAPI::obtain_a_storage_key(client); storage_key.has_value()) {
+    // NB: A worker that runs for the first time is in no slot of its registration yet, see run_service_worker() below.
+    if (s_registration_updating_worker) {
+        options.name = Utf16String::from_utf8(s_registration_updating_worker->scope_url().serialize());
+    } else if (auto storage_key = StorageAPI::obtain_a_storage_key(client); storage_key.has_value()) {
         for (auto* registration : Registration::for_storage_key(*storage_key)) {
             if (registration->active_worker() == &worker || registration->waiting_worker() == &worker || registration->installing_worker() == &worker) {
                 options.name = Utf16String::from_utf8(registration->scope_url().serialize());

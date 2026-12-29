@@ -5,6 +5,23 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Reloading a page with a service worker shows its current content
+- A page whose server forbids reusing a stored copy could still show the old one after a reload or a repeat visit when
+  its service worker answered from a cache it had filled earlier in the same session. The mark that such an answer comes
+  from a cache got lost when the answer was copied, so the browser did not ask the network as intended.
+
+### A service worker knows its scope from the first run
+- While a service worker ran for the first time, `self.registration.scope` gave it the address of its script instead of
+  the scope it was registered for.
+
+### Reading the console output of pages from a terminal works again
+- `DUMANGO_LOG_PAGE_CONSOLE=1`, which writes what pages log to the standard error, was not passed on to the processes
+  that run the pages. It had no effect there. The setting remains off unless asked for.
+
+### Tests that failed on every run pass again
+- Ten test programs were repaired. Besides the three bugs above, they expected behavior that has changed on purpose since
+  they were written. Three more failed now and then on a busy computer for reasons of their own, and no longer do.
+
 ### Three engine tests check again
 - The test of worker threads waited forever for a lock, as the browser process hands them out since 2026.48.219. The
   test now grants it itself. Two tests of the JavaScript engine compared with code from before it got faster and are up

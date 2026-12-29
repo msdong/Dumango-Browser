@@ -168,7 +168,8 @@ def main():
                     {"type": "BigInt", "text": "42"},
                 ]
                 table_start = next(i for i, message in enumerate(messages) if message["arguments"] == ["table begins"])
-                assert messages[table_start + 1]["arguments"] == ["Object"], messages[table_start + 1]
+                # Before a client watches, console.table() logs its argument like console.log(), without reading it.
+                assert messages[table_start + 1]["arguments"] == ["Array"], messages[table_start + 1]
                 assert message_arguments("buffered DOM")[1] == '<dfn id="definition">'
                 assert len(message_arguments("large bigint")[1]["text"]) < 16384
                 assert sum(len(value) for value in message_arguments("many arguments")) < 16384

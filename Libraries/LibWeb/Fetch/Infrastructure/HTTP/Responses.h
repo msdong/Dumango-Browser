@@ -153,7 +153,7 @@ public:
     // A response that a service worker's Cache Storage holds, as its copies are too. The browser tells by it when a
     // worker answers with a stored response that the server asked never to be reused.
     [[nodiscard]] bool is_from_cache_storage() const;
-    void mark_as_from_cache_storage() const { m_from_cache_storage = true; }
+    void mark_as_from_cache_storage() const;
 
 protected:
     explicit Response(NonnullRefPtr<HTTP::HeaderList>);

@@ -110,6 +110,13 @@ def wait_for_script_result(port, session, script, expected):
         time.sleep(0.05)
 
 
+def check_new_2d_canvas(port, session):
+    # NB: The fingerprinting protection changes the color channels of some pixels by one, which ones differs by session.
+    pixel = execute(port, session, "return pixelOfNew2DCanvas();")
+    difference = [abs(int(channel) - expected) for channel, expected in zip(pixel.split(","), (0, 128, 0, 255), strict=True)]
+    assert max(difference[:3]) <= 1 and difference[3] == 0, f"A new 2D canvas read back {pixel}"
+
+
 def take_screenshot(port, session):
     status, payload, body = webdriver_helpers.request(port, "GET", f"/session/{session}/screenshot")
     assert status == 200, body
@@ -135,7 +142,7 @@ def run_test(webdriver_binary):
             webdriver_helpers.wait_for_compositor(port, session)
             assert execute(port, session, "return createWebGLContexts();"), "WebGL contexts could not be created"
             wait_for_script_result(port, session, "return workerWebGLContext;", "created")
-            assert execute(port, session, "return pixelOfNew2DCanvas();") == "0,128,0,255"
+            check_new_2d_canvas(port, session)
             first = take_screenshot(port, session)
 
             compositors = descendants_named(webdriver.pid, "Compositor")
@@ -155,7 +162,7 @@ def run_test(webdriver_binary):
             assert take_screenshot(port, session) == first
             execute(port, session, "document.getElementById('box').style.background = 'green';")
             assert take_screenshot(port, session) != first
-            assert execute(port, session, "return pixelOfNew2DCanvas();") == "0,128,0,255"
+            check_new_2d_canvas(port, session)
 
             expected_webgl_context_events = sorted(
                 f"{context} {event}"

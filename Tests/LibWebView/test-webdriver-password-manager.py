@@ -371,13 +371,17 @@ def run_test(webdriver_binary):
 
             # A page that signs in with no form is offered to save the password the user typed once it takes the fields
             # away.
-            answer(0)
+            # NB: The browser offers the site's saved account as each field gets the focus. Nothing is picked while the user
+            #     types, as a pick that arrives in between replaces what was typed.
+            answer(None)
             call("POST", "url", {"url": f"{other_origin}/formless"})
             for selector, text in (("#username", "gerd"), ("#password", "Geheimnis 7")):
                 field = call("POST", "element", {"using": "css selector", "value": selector})
                 element = list(field.values())[0]
                 call("POST", f"element/{element}/clear", {})
                 call("POST", f"element/{element}/value", {"text": text})
+            assert script("return [document.querySelector('#username').value, document.querySelector('#password').value];") == ["gerd", "Geheimnis 7"]
+            answer(0)
             button = call("POST", "element", {"using": "css selector", "value": "#go"})
             call("POST", f"element/{list(button.values())[0]}/click", {})
             wait_for(lambda: script("return document.title;") == "Willkommen", "the formless sign-in")
@@ -385,10 +389,12 @@ def run_test(webdriver_binary):
             assert "gerd" in (data / "Passwords.json").read_text()
 
             # A page that only redraws the fields, with what was typed in them, is no sign-in.
+            answer(None)
             call("POST", "url", {"url": f"{other_origin}/redraw"})
             for selector, text in (("#username", "hanna"), ("#password", "Geheimnis 8")):
                 field = call("POST", "element", {"using": "css selector", "value": selector})
                 call("POST", f"element/{list(field.values())[0]}/value", {"text": text})
+            answer(0)
             button = call("POST", "element", {"using": "css selector", "value": "#redraw"})
             call("POST", f"element/{list(button.values())[0]}/click", {})
             wait_for(lambda: script("return document.title;") == "Neu gezeichnet", "the redrawn fields")

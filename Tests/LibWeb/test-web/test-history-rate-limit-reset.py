@@ -66,6 +66,8 @@ def main():
 
         results = root / "results"
         env = os.environ.copy()
+        # The console messages below only go to the standard error of a browser started outside a terminal when asked.
+        env["DUMANGO_LOG_PAGE_CONSOLE"] = "1"
         # The echo server imports its vendored tools even though these fixtures use only file URLs. Keep those tools
         # outside the private input tree so test discovery cannot collect their own HTML fixtures.
         wpt = source / "Tests/LibWeb/Text/input/wpt-import"

@@ -371,8 +371,8 @@ def run_test(webdriver_binary):
             assert failed.get("states") == ["redundant"], failed
             assert failed["installing"] is None and not failed["registered"], failed
 
-            # A script that cannot be fetched rejects the registration.
-            assert register("/missing/worker.js", "/missing/") == {"error": "SecurityError"}
+            # A script that cannot be fetched rejects the registration, with a TypeError as in other browsers.
+            assert register("/missing/worker.js", "/missing/") == {"error": "TypeError"}
 
             print("PASS: service workers install, activate and fail as they should")
         finally:

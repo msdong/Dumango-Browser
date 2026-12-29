@@ -10,6 +10,7 @@
 
 import argparse
 import http.server
+import os
 import queue
 import subprocess
 import sys
@@ -133,6 +134,8 @@ def main():
         with tempfile.TemporaryDirectory(prefix="ladybird-console-escapes-") as profile:
             process = subprocess.Popen(
                 [ladybird_binary, "--headless=manual", f"--profile-path={profile}", url],
+                # Without a terminal, what pages log only goes to the standard error when asked.
+                env={**os.environ, "DUMANGO_LOG_PAGE_CONSOLE": "1"},
                 stderr=subprocess.PIPE,
             )
             try:

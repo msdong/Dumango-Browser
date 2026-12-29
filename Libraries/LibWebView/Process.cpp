@@ -89,6 +89,7 @@ Process::~Process()
 Vector<ByteString> Process::helper_process_environment(ProcessType type)
 {
     static constexpr Array allowed_names {
+        "DUMANGO_LOG_PAGE_CONSOLE"sv,
         "HOME"sv,
         "LANG"sv,
         "LANGUAGE"sv,

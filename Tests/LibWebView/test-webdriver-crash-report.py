@@ -44,7 +44,8 @@ def crash_helper(webdriver_pid, process_name):
 
 
 def run_test(webdriver_binary, process_name):
-    with tempfile.TemporaryDirectory(prefix="ladybird-crash-report-") as temporary:
+    # NB: The browser may still write to its profile for a moment after WebDriver has ended.
+    with tempfile.TemporaryDirectory(prefix="ladybird-crash-report-", ignore_cleanup_errors=True) as temporary:
         environment = os.environ.copy()
         for variable, directory in (
             ("XDG_DATA_HOME", "data"),

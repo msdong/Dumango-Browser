@@ -42,8 +42,11 @@ def run_test(webdriver_binary):
                           "easyListSpanish", "easyListPortuguese", "easyListPolish", "easyListCzechAndSlovak",
                           "easyListChina", "ruAdList", "koreanList", "listeAR", "easyListHebrew", "easyListLithuania",
                           "latvianList", "roList", "bulgarianList", "nordicFilters", "abpvn", "abpindo", "indianList"]
+        # NB: Without a fixed size, the settings show the size of the disk cache that follows from the free space of the
+        #     disk, which changes on its own.
         (config / "Settings.json").write_text(json.dumps({"contentBlockers": {"enabled": True, "builtInLists": {
-            identifier: False for identifier in built_in_lists}}}))
+            identifier: False for identifier in built_in_lists}},
+            "configVariables": {"network.http_cache.maximum_size_mb": 100}}))
         process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
         session = None
         try:

@@ -4,9 +4,9 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 
-# Service workers are on unless the user turns them off, and the setting exposes them and nothing else: the other
-# experimental interfaces stay hidden. A frame embedded by another site and a site whose cookies are blocked register
-# none.
+# Service workers are on unless the user turns them off, and the setting changes them and nothing else. A
+# frame embedded by another site registers one of its own, kept apart for the site that embeds it, and a site whose
+# cookies are blocked registers none.
 
 import argparse
 import http.server
@@ -88,8 +88,8 @@ def run_test(webdriver_binary):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://localhost:{server.server_address[1]}"
     other = f"http://127.0.0.1:{server.server_address[1]}"
-    on = ["object", "function", "undefined"]
-    off = ["undefined", "undefined", "undefined"]
+    on = ["object", "function", "function"]
+    off = ["undefined", "undefined", "function"]
     turned_off = {"serviceWorkers": False, "appliedMigrations": ["serviceWorkersByDefault"]}
     assert probe(webdriver_binary, origin, {}) == on
     # Being off from the time they were a preview was no choice of the user's; turning them off later sticks.
@@ -111,9 +111,9 @@ def run_test(webdriver_binary):
 
     assert probe(webdriver_binary, origin, {}, register) == "ok"
     assert probe(webdriver_binary, origin, {"content": {"cookiesPerHost": {"localhost": False}}}, register) == "SecurityError"
-    assert probe(webdriver_binary, origin, {}, register_in_frame) == "SecurityError"
+    assert probe(webdriver_binary, origin, {}, register_in_frame) == "ok"
     server.shutdown()
-    print("PASS: service workers are on, the setting exposes nothing else, and embedded or cookie-blocked sites get none")
+    print("PASS: service workers are on, the setting changes nothing else, embedded sites get their own, and cookie-blocked ones get none")
 
 
 if __name__ == "__main__":

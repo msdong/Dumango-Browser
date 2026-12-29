@@ -168,16 +168,23 @@ ErrorOr<Optional<URL::URL>> Response::location_url(Optional<StringView> request_
     return location;
 }
 
-// https://fetch.spec.whatwg.org/#concept-response-clone
+// NB: A filtered response leaves the mark to its internal response, which every clone of it is made from.
 bool Response::is_from_cache_storage() const
 {
-    if (m_from_cache_storage)
-        return true;
     if (auto const* filtered = as_if<FilteredResponse>(*this))
         return filtered->internal_response()->is_from_cache_storage();
-    return false;
+    return m_from_cache_storage;
 }
 
+void Response::mark_as_from_cache_storage() const
+{
+    if (auto const* filtered = as_if<FilteredResponse>(*this))
+        filtered->internal_response()->mark_as_from_cache_storage();
+    else
+        m_from_cache_storage = true;
+}
+
+// https://fetch.spec.whatwg.org/#concept-response-clone
 NonnullRefPtr<Response> Response::clone() const
 {
     // To clone a response response, run these steps:

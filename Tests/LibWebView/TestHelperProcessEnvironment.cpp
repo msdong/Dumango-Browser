@@ -12,6 +12,7 @@ TEST_CASE(helper_environment_keeps_only_allowed_variables)
 {
     MUST(Core::Environment::set("GITHUB_TOKEN"sv, "secret"sv, Core::Environment::Overwrite::Yes));
     MUST(Core::Environment::set("LADYBIRD_TEST_SWITCH"sv, "1"sv, Core::Environment::Overwrite::Yes));
+    MUST(Core::Environment::set("DUMANGO_LOG_PAGE_CONSOLE"sv, "1"sv, Core::Environment::Overwrite::Yes));
     MUST(Core::Environment::set("LIBWEB_TEST_SWITCH"sv, "1"sv, Core::Environment::Overwrite::Yes));
     MUST(Core::Environment::set("LC_ALL"sv, "en_US.UTF-8"sv, Core::Environment::Overwrite::Yes));
     MUST(Core::Environment::set("HOME"sv, "/Users/test"sv, Core::Environment::Overwrite::Yes));
@@ -20,6 +21,7 @@ TEST_CASE(helper_environment_keeps_only_allowed_variables)
 
     auto environment = WebView::Process::helper_process_environment(WebView::ProcessType::WebContent);
     EXPECT(environment.contains_slow("LADYBIRD_TEST_SWITCH=1"sv));
+    EXPECT(environment.contains_slow("DUMANGO_LOG_PAGE_CONSOLE=1"sv));
     EXPECT(environment.contains_slow("LIBWEB_TEST_SWITCH=1"sv));
     EXPECT(environment.contains_slow("LC_ALL=en_US.UTF-8"sv));
     EXPECT(environment.contains_slow("HOME=/Users/test"sv));

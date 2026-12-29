@@ -229,6 +229,15 @@ def check_site_settings(webdriver_binary):
                 decision,
             )
 
+        def remove_all(answer):
+            script(
+                """
+                document.querySelector('#site-settings-remove-all').click();
+                document.querySelector(`#confirm-dialog button[value="${arguments[0]}"]`).click();
+                """,
+                answer,
+            )
+
         def wait_for_decisions(condition):
             return wait_for_saved(permissions_file, lambda saved: condition(saved["decisions"]))["decisions"]
 
@@ -279,7 +288,10 @@ def check_site_settings(webdriver_binary):
             )
             wait_for_rows([[origin, decision]], title)
 
-            script("document.querySelector('#site-settings-remove-all').click();")
+            # Removing them all asks first, and saying no keeps them.
+            remove_all("cancel")
+            wait_for_rows([[origin, decision]], title)
+            remove_all("confirm")
             remaining = wait_for_decisions(
                 lambda decisions, permission=permission: all(entry["permission"] != permission for entry in decisions)
             )
@@ -327,7 +339,7 @@ def check_site_settings(webdriver_binary):
         )
         script("document.querySelector('[data-filter=\"https://quiet.example:8443\"] button').click();")
         wait_for_rows([["https://media.example", "block-audio-and-video"]], "Automatische Wiedergabe")
-        script("document.querySelector('#site-settings-remove-all').click();")
+        remove_all("confirm")
         wait_for_rows([], "Automatische Wiedergabe")
         wait_for_saved(settings_file, lambda saved: saved["autoplay"]["siteFilters"] == [])
 
