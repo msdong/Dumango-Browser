@@ -5184,7 +5184,7 @@ asm_handler_UnaryMinus:
     ldr x0, [x27, x0, lsl #3]
     lsr x1, x0, #48
     cmp w1, w22
-    b.ne .Lasm_UnaryMinus.ssa_block_6
+    b.ne .Lasm_UnaryMinus.ssa_block_8
     cbz w0, .Lasm_UnaryMinus.ssa_block_1
     negs w0, w0
     b.vs .Lasm_UnaryMinus.ssa_block_2
@@ -14095,11 +14095,55 @@ asm_handler_LooselyInequals_cold:
 asm_handler_LooselyInequals_cold_end:
 asm_handler_UnaryMinus_cold:
 // Cold paths for UnaryMinus
-.Lasm_UnaryMinus.ssa_block_6:
+.Lasm_UnaryMinus.ssa_block_4:
+    ldrb w9, [x21, #3]
+    str x0, [x27, x9, lsl #3]
+    ldrb w9, [x21, #5]
+    add x21, x21, #5
+    ldr x10, [x19, x9, lsl #3]
+    br x10
+.Lasm_UnaryMinus.ssa_block_1:
+    ldrb w9, [x21, #3]
+    movz x10, #0x8000, lsl #48
+    str x10, [x27, x9, lsl #3]
+    ldrb w9, [x21, #5]
+    add x21, x21, #5
+    ldr x10, [x19, x9, lsl #3]
+    br x10
+.Lasm_UnaryMinus.ssa_block_2:
+    sxtw x0, w0
+    neg x0, x0
+    scvtf d0, x0
+    fmov x0, d0
+    ldrb w9, [x21, #3]
+    str x0, [x27, x9, lsl #3]
+    ldrb w9, [x21, #5]
+    add x21, x21, #5
+    ldr x10, [x19, x9, lsl #3]
+    br x10
+.Lasm_UnaryMinus.ssa_block_8:
     and w1, w1, #0x7ff8
     mov w9, #32760
     cmp w1, w9
+    b.eq .Lasm_UnaryMinus.ssa_block_7
+    movz x1, #0x8000, lsl #48
+    cmp x0, x1
+    b.eq .Lasm_UnaryMinus.ssa_block_3
+    eor x0, x0, #0x8000000000000000
+    fmov d0, x0
+    fcvtzs w1, d0
+    scvtf d16, w1
+    fcmp d0, d16
     b.ne .Lasm_UnaryMinus.ssa_block_4
+    cbz w1, .Lasm_UnaryMinus.ssa_block_4
+    movk x1, #0x7ffa, lsl #48
+    ldrb w9, [x21, #3]
+    str x1, [x27, x9, lsl #3]
+    ldrb w9, [x21, #5]
+    add x21, x21, #5
+    ldr x10, [x19, x9, lsl #3]
+    br x10
+.Lasm_UnaryMinus.ssa_block_7:
     mov x0, x20
     sub w1, w21, w26
     str w1, [x28, #64]
@@ -14143,29 +14187,11 @@ asm_handler_UnaryMinus_cold:
     ldrb w9, [x21]
     ldr x10, [x19, x9, lsl #3]
     br x10
-.Lasm_UnaryMinus.ssa_block_4:
-    eor x0, x0, #0x8000000000000000
+.Lasm_UnaryMinus.ssa_block_3:
+    mov w0, #0
+    movk x0, #0x7ffa, lsl #48
     ldrb w9, [x21, #3]
     str x0, [x27, x9, lsl #3]
-    ldrb w9, [x21, #5]
-    add x21, x21, #5
-    ldr x10, [x19, x9, lsl #3]
-    br x10
-.Lasm_UnaryMinus.ssa_block_2:
-    sxtw x0, w0
-    neg x0, x0
-    scvtf d0, x0
-    fmov x0, d0
-    ldrb w9, [x21, #3]
-    str x0, [x27, x9, lsl #3]
-    ldrb w9, [x21, #5]
-    add x21, x21, #5
-    ldr x10, [x19, x9, lsl #3]
-    br x10
-.Lasm_UnaryMinus.ssa_block_1:
-    ldrb w9, [x21, #3]
-    movz x10, #0x8000, lsl #48
-    str x10, [x27, x9, lsl #3]
     ldrb w9, [x21, #5]
     add x21, x21, #5
     ldr x10, [x19, x9, lsl #3]

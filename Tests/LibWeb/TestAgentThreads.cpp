@@ -42,6 +42,7 @@
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Platform/FontPlugin.h>
+#include <LibWeb/WebLocks/RemoteLocks.h>
 #include <LibWebCommon/HTML/Scripting/SerializedEnvironmentSettingsObject.h>
 #include <LibWebCommon/HTML/WorkerTypes.h>
 
@@ -362,6 +363,12 @@ public:
     virtual void request_frame() override { VERIFY_NOT_REACHED(); }
     virtual void request_file(Web::FileRequest) override { VERIFY_NOT_REACHED(); }
     virtual bool is_headless() const override { return true; }
+
+    // The browser process manages the locks of all agents. Here, no other agent asks for the same lock.
+    virtual void page_did_request_web_lock(Web::HTML::EnvironmentId const&, u64 request_id, Utf16String const&, bool, bool, bool) override
+    {
+        Core::deferred_invoke([request_id] { Web::WebLocks::deliver_lock_event(Web::WebLocks::LockEvent::Granted, request_id); });
+    }
 
 private:
     AgentPageClient()

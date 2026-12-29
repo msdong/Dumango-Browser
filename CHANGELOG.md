@@ -3,6 +3,13 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Three engine tests check again
+- The test of worker threads waited forever for a lock, as the browser process hands them out since 2026.48.219. The
+  test now grants it itself. Two tests of the JavaScript engine compared with code from before it got faster and are up
+  to date again. The browser itself was not affected.
+
 ## 2026.49.17 – 2026-12-29
 
 ### The browser no longer closes while one page replaces another

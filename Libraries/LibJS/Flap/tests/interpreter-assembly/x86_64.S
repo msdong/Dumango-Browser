@@ -5165,7 +5165,7 @@ asm_handler_UnaryMinus:
     mov rcx, rax
     shr rcx, 48
     cmp cx, 32762
-    jne .Lasm_UnaryMinus.ssa_block_6
+    jne .Lasm_UnaryMinus.ssa_block_8
     test eax, eax
     jz .Lasm_UnaryMinus.ssa_block_1
     neg eax
@@ -13712,10 +13712,54 @@ asm_handler_LooselyInequals_cold:
 asm_handler_LooselyInequals_cold_end:
 asm_handler_UnaryMinus_cold:
 # Cold paths for UnaryMinus
-.Lasm_UnaryMinus.ssa_block_6:
+.Lasm_UnaryMinus.ssa_block_4:
+    movzx r11d, BYTE PTR [r14 + r13 + 3]
+    mov QWORD PTR [rbx + r11 * 8], rax
+    add r13d, 5
+    movzx eax, BYTE PTR [r14 + r13]
+    jmp [r12 + rax * 8]
+.Lasm_UnaryMinus.ssa_block_1:
+    movabs r11, -9223372036854775808
+    movzx eax, BYTE PTR [r14 + r13 + 3]
+    mov QWORD PTR [rbx + rax * 8], r11
+    add r13d, 5
+    movzx eax, BYTE PTR [r14 + r13]
+    jmp [r12 + rax * 8]
+.Lasm_UnaryMinus.ssa_block_2:
+    movsxd rax, eax
+    neg rax
+    cvtsi2sd xmm0, rax
+    movq rax, xmm0
+    movzx r11d, BYTE PTR [r14 + r13 + 3]
+    mov QWORD PTR [rbx + r11 * 8], rax
+    add r13d, 5
+    movzx eax, BYTE PTR [r14 + r13]
+    jmp [r12 + rax * 8]
+.Lasm_UnaryMinus.ssa_block_8:
     and cx, 32760
     cmp cx, 32760
+    je .Lasm_UnaryMinus.ssa_block_7
+    movabs rcx, -9223372036854775808
+    cmp rax, rcx
+    je .Lasm_UnaryMinus.ssa_block_3
+    btc rax, 63
+    movq xmm0, rax
+    cvttsd2si edx, xmm0
+    movsxd rcx, edx
+    cvtsi2sd xmm3, rcx
+    ucomisd xmm0, xmm3
+    jp .Lasm_UnaryMinus.ssa_block_4
     jne .Lasm_UnaryMinus.ssa_block_4
+    test edx, edx
+    jz .Lasm_UnaryMinus.ssa_block_4
+    movabs r11, 9221683186994511872
+    or rdx, r11
+    movzx r11d, BYTE PTR [r14 + r13 + 3]
+    mov QWORD PTR [rbx + r11 * 8], rdx
+    add r13d, 5
+    movzx eax, BYTE PTR [r14 + r13]
+    jmp [r12 + rax * 8]
+.Lasm_UnaryMinus.ssa_block_7:
     mov DWORD PTR [rbx + -72], r13d
     lea r11, [r14 + r13]
     movzx r10d, BYTE PTR [r11 + 4]
@@ -13753,27 +13797,12 @@ asm_handler_UnaryMinus_cold:
     mov r13d, eax
     movzx eax, BYTE PTR [r14 + r13]
     jmp [r12 + rax * 8]
-.Lasm_UnaryMinus.ssa_block_4:
-    btc rax, 63
+.Lasm_UnaryMinus.ssa_block_3:
+    mov rax, 0
+    movabs r11, 9221683186994511872
+    or rax, r11
     movzx r11d, BYTE PTR [r14 + r13 + 3]
     mov QWORD PTR [rbx + r11 * 8], rax
-    add r13d, 5
-    movzx eax, BYTE PTR [r14 + r13]
-    jmp [r12 + rax * 8]
-.Lasm_UnaryMinus.ssa_block_2:
-    movsxd rax, eax
-    neg rax
-    cvtsi2sd xmm0, rax
-    movq rax, xmm0
-    movzx r11d, BYTE PTR [r14 + r13 + 3]
-    mov QWORD PTR [rbx + r11 * 8], rax
-    add r13d, 5
-    movzx eax, BYTE PTR [r14 + r13]
-    jmp [r12 + rax * 8]
-.Lasm_UnaryMinus.ssa_block_1:
-    movabs r11, -9223372036854775808
-    movzx eax, BYTE PTR [r14 + r13 + 3]
-    mov QWORD PTR [rbx + rax * 8], r11
     add r13d, 5
     movzx eax, BYTE PTR [r14 + r13]
     jmp [r12 + rax * 8]
