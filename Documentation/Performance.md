@@ -388,6 +388,12 @@ a mean of 10.23 instead of 9.04 (four runs each: 9.93, 10.00, 10.35, 10.62 and 9
 fewer instructions and the other threads and processes 17 percent fewer. Both include the change to regular expressions
 below.
 
+Those runs recorded C++ and Rust in separate builds. A build that records both lost most of the profile of a page's
+process: the kernel ended the process together with the browser (`PR_SET_PDEATHSIG`) while it was still writing, first
+the C++ and then the Rust part. This also cut short the C++ profiles of earlier releases. Builds that record a profile now
+leave that signal out. The released package of 2026.49.17, built with the complete profile, reaches 11.13, 11.13 and
+11.31 in Speedometer 3.1, taking turns with 9.40, 9.41 and 9.46 for 2026.49.16, and 85.7 in JetStream 3.0 (one run)
+instead of 76.8 and 77.0.
 
 - The js shell alone, with a profile of JetStream's subtests: 56 subtests take 12 percent fewer cycles and 10 percent
   fewer instructions in the geometric mean, among them validatorjs 44, bigint-bigdenary 47, lazy-collections 28,
