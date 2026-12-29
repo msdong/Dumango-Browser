@@ -27,6 +27,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   test now grants it itself. Two tests of the JavaScript engine compared with code from before it got faster and are up
   to date again. The browser itself was not affected.
 
+### Recording a profile for optimized builds loses nothing any more
+- The browser ended its helper processes before they had written what they recorded, so most of the profile of a page's
+  process was missing. In builds that record a profile, they now end on their own.
+- A build with a new profile now compiles everything anew. Before, it went on using what was compiled with the old one.
+
 ## 2026.49.17 – 2026-12-29
 
 ### The browser no longer closes while one page replaces another
@@ -81,9 +86,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   anywhere near it. It now skips just that name.
 
 ### Faster engine code through recorded usage
-- The Fedora package was optimized with a recorded profile of typical use, but only its C++ part. Now the parts written
-  in Rust are as well: the JavaScript engine, regular expressions, the HTML parser, styles and layout. Compared with
-  2026.49.16, Speedometer reaches 13 % more points (10.2 instead of 9.0) and JetStream 15 % more (84 instead of 73).
+- The Fedora package is optimized with a recorded profile of typical use. So far it covered only the C++ part, and only in
+  pieces. Now the profile is complete and also covers the parts written in Rust: the JavaScript engine, regular
+  expressions, the HTML parser, styles and layout. Compared with 2026.49.16, Speedometer reaches 18 % more points (11.1
+  instead of 9.4) and JetStream about 12 % more (86 instead of 77).
 
 ### Faster regular expressions with the `u` and `v` flags
 - Patterns with these flags, as tokenizers and other text tools use them, now run in the same fast loop as all others. A

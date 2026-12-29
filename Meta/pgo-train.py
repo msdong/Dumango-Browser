@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 
@@ -90,6 +91,8 @@ def main():
         merge_profraw(llvm_profdata, clang_profraw, profile / "default.profdata")
     if not gcda and not rust_profraw and not clang_profraw:
         sys.exit("No profile was recorded; is the build instrumented (LADYBIRD_PGO=GENERATE)?")
+    # The build tool does not see that a .gcda file changed. This name does, so that the USE build compiles everything anew.
+    (profile / "recording-id").write_text(f"{uuid.uuid4().hex}\n")
     print(f"Profile recorded in {profile}: {len(gcda)} .gcda files, {len(rust_profraw)} .profraw files of "
           f"Rust and {len(clang_profraw)} of Clang code")
 

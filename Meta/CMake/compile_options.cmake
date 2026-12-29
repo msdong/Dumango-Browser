@@ -361,6 +361,14 @@ if (NOT LADYBIRD_PGO STREQUAL "OFF")
             message(FATAL_ERROR "LADYBIRD_PGO=GENERATE is supported with GCC and Clang only")
         endif()
     elseif (LADYBIRD_PGO STREQUAL "USE")
+        # Meta/pgo-train.py gives every recording an id. As part of the command line, it makes the build tool and ccache
+        # compile everything anew with a new profile, which they would not notice otherwise.
+        set(pgo_recording_id_file "${pgo_dir}/recording-id")
+        if (EXISTS "${pgo_recording_id_file}")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pgo_recording_id_file}")
+            file(STRINGS "${pgo_recording_id_file}" pgo_recording_id LIMIT_COUNT 1)
+            add_cxx_compile_definitions(LADYBIRD_PGO_RECORDING_ID=${pgo_recording_id})
+        endif()
         if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
             # Partial training keeps code that the training did not run optimized for speed as usual instead of size.
             add_cxx_compile_options(-fprofile-use=${pgo_dir} -fprofile-prefix-path=${CMAKE_BINARY_DIR}

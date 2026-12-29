@@ -366,7 +366,14 @@ NO_SANITIZE_ADDRESS static int spawned_child_main(void* argument)
             fail_namespace_setup(error);
     }
 
-    if (context.options.die_with_parent) {
+    // NB: An instrumented build for profile-guided optimization writes the profile of a helper as the helper ends, which
+    //     takes longer than the browser needs to quit. It ends on its own once its connection to the browser is gone.
+#if defined(LADYBIRD_PGO_INSTRUMENTED) || defined(LADYBIRD_RUST_PGO_INSTRUMENTED)
+    constexpr bool may_die_with_parent = false;
+#else
+    constexpr bool may_die_with_parent = true;
+#endif
+    if (may_die_with_parent && context.options.die_with_parent) {
         if (prctl(PR_SET_PDEATHSIG, SIGKILL) < 0)
             report_errno_and_exit(errno);
         // NB: In a PID namespace of its own, the parent lies outside it and shows as 0.
