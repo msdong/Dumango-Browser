@@ -157,6 +157,10 @@ void PageBackingStores::keep_front_as_backup()
     m_backup.last_painted_size = m_front_bitmap.last_painted_size;
     m_backup.last_painted_device_pixel_ratio = m_front_bitmap.last_painted_device_pixel_ratio;
     m_has_backup = true;
+
+    // NB: The image went to the backup, so that is the frame to show from here on. The view may paint before whoever
+    //     asked for this clears or replaces the backing stores, which takes another message in the UI.
+    m_has_usable_front_bitmap = false;
 }
 
 void PageBackingStores::clear_backup()

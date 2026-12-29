@@ -3,6 +3,13 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### The browser no longer closes while one page replaces another
+- When a page from another site replaces the one on display, the window keeps showing the old picture until the new page
+  has drawn its first one. For a moment, the window could be asked to draw while that picture was already set aside. The
+  whole browser then crashed. This was rare and most likely on a busy computer.
+
 ## 2026.49.16 – 2026-12-28
 
 ### Pages show up sooner, above all on a second visit

@@ -124,6 +124,7 @@ set(TEST_SOURCES
     TestAudioServerActivity.cpp
     TestAutocompleteMuxer.cpp
     TestAutocompleteRanker.cpp
+    TestBackingStoreBackup.cpp
     TestBackgroundNetworking.cpp
     TestBergamotTranslator.cpp
     TestBrowserImport.cpp
