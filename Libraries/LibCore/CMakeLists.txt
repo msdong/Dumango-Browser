@@ -71,7 +71,10 @@ endif()
 
 # An instrumented build for profile-guided optimization writes its profile before _exit() as well.
 if (LADYBIRD_PGO STREQUAL "GENERATE")
-    set_source_files_properties(Process.cpp PROPERTIES COMPILE_DEFINITIONS LADYBIRD_PGO_INSTRUMENTED)
+    set_property(SOURCE Process.cpp APPEND PROPERTY COMPILE_DEFINITIONS LADYBIRD_PGO_INSTRUMENTED)
+endif()
+if (rust_pgo STREQUAL "GENERATE")
+    set_property(SOURCE Process.cpp APPEND PROPERTY COMPILE_DEFINITIONS LADYBIRD_RUST_PGO_INSTRUMENTED)
 endif()
 
 include(CheckIncludeFile)

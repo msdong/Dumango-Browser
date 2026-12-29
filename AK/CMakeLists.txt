@@ -58,6 +58,10 @@ else()
     )
 endif()
 
+if (rust_pgo STREQUAL "GENERATE")
+    list(APPEND SOURCES InstrumentedProfile.cpp)
+endif()
+
 ladybird_lib(AK ak)
 
 configure_file(Debug.h.in Debug.h @ONLY)

@@ -53,6 +53,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - A single class name or id with a broken character could keep the content blocker from hiding ads by class or id
   anywhere near it. It now skips just that name.
 
+### Faster engine code through recorded usage
+- The Fedora package was optimized with a recorded profile of typical use, but only its C++ part. Now the parts written
+  in Rust are as well: the JavaScript engine, regular expressions, the HTML parser, styles and layout. Compared with
+  2026.49.16, Speedometer reaches 13 % more points (10.2 instead of 9.0) and JetStream 15 % more (84 instead of 73).
+
 ### Faster regular expressions with the `u` and `v` flags
 - Patterns with these flags, as tokenizers and other text tools use them, now run in the same fast loop as all others. A
   JavaScript tokenizer (js-tokens in JetStream) takes 11 % less time.

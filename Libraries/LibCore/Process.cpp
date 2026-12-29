@@ -25,6 +25,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#if defined(LADYBIRD_RUST_PGO_INSTRUMENTED)
+#    include <AK/InstrumentedProfile.h>
+#endif
+
 #if defined(AK_OS_SERENITY)
 #    include <serenity.h>
 #    include <sys/prctl.h>
@@ -693,6 +697,9 @@ void Process::terminate_immediately(int status)
 #    else
     __gcov_dump();
 #    endif
+#endif
+#if defined(LADYBIRD_RUST_PGO_INSTRUMENTED)
+    AK::write_instrumented_profiles();
 #endif
     _exit(status);
     VERIFY_NOT_REACHED();

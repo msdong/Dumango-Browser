@@ -33,6 +33,45 @@ if (ENABLE_FUZZERS_LIBFUZZER)
         -Cllvm-args=-sanitizer-coverage-pc-table
         -Cllvm-args=-sanitizer-coverage-trace-compares)
 endif()
+# Profile-guided optimization of the crates, in the same two builds as that of the C++ code (see compile_options.cmake).
+# rustc has a profile format of its own, whichever compiler builds the C++ code: the instrumented crates write .profraw
+# files into the folder "rust" of the profile, and Meta/pgo-train.py merges them into rust.profdata. The unit tests, which
+# are built with RUSTC_TARGET_FLAGS as well, do without.
+set(RUSTC_PGO_FLAGS "")
+set(rust_pgo "${LADYBIRD_RUST_PGO}")
+if (rust_pgo STREQUAL "")
+    set(rust_pgo "${LADYBIRD_PGO}")
+endif()
+if (rust_pgo STREQUAL "GENERATE")
+    set(RUSTC_PGO_FLAGS " -Cprofile-generate=${pgo_dir}/rust")
+    # A static library leaves out the runtime that writes the profile, which rustc adds only where it links itself.
+    execute_process(COMMAND "${RUST_RUSTC}" --print target-libdir --target "${RUST_TARGET_TRIPLE}"
+        OUTPUT_VARIABLE rust_target_libdir OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    file(GLOB RUST_PROFILE_RUNTIME "${rust_target_libdir}/libprofiler_builtins-*.rlib")
+    if (NOT RUST_PROFILE_RUNTIME)
+        message(FATAL_ERROR "The Rust toolchain has no profiler_builtins in ${rust_target_libdir}")
+    endif()
+elseif (rust_pgo STREQUAL "USE")
+    set(rust_profile "${pgo_dir}/rust.profdata")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rust_profile}")
+    if (EXISTS "${rust_profile}")
+        # Cargo builds again when the flags change, but not when a file they name does, so the name holds the content.
+        file(SHA256 "${rust_profile}" rust_profile_hash)
+        string(SUBSTRING "${rust_profile_hash}" 0 16 rust_profile_hash)
+        set(rust_profile_copy "${CMAKE_BINARY_DIR}/rust-profile/${rust_profile_hash}.profdata")
+        if (NOT EXISTS "${rust_profile_copy}")
+            file(REMOVE_RECURSE "${CMAKE_BINARY_DIR}/rust-profile")
+            file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/rust-profile")
+            file(COPY_FILE "${rust_profile}" "${rust_profile_copy}.new")
+            file(RENAME "${rust_profile_copy}.new" "${rust_profile_copy}")
+        endif()
+        set(RUSTC_PGO_FLAGS " -Cprofile-use=${rust_profile_copy}")
+    else()
+        message(WARNING "No profile of the Rust code in ${pgo_dir}; building it without one")
+    endif()
+elseif (NOT rust_pgo STREQUAL "OFF")
+    message(FATAL_ERROR "LADYBIRD_RUST_PGO must be empty, OFF, GENERATE or USE")
+endif()
 list(JOIN RUSTC_TARGET_FLAGS " " RUSTC_TARGET_FLAGS)
 
 # import_rust_crate(MANIFEST_PATH path/to/Cargo.toml CRATE_NAME name [PANIC_UNWIND] [NO_DEFAULT_FEATURES]
@@ -176,12 +215,21 @@ function(add_rust_crate_initializer crate)
     # A static library only links in the objects that something references, and nothing references the initializer.
     # Putting its object on the link line runs it in whatever executable or shared library links the crate.
     add_library(${crate}_init OBJECT "${CMAKE_CURRENT_BINARY_DIR}/${crate}_init.cpp")
+    if (rust_pgo STREQUAL "GENERATE")
+        target_compile_definitions(${crate}_init PRIVATE LADYBIRD_RUST_PGO_INSTRUMENTED)
+    endif()
 endfunction()
 
 # What whatever links a Rust static library links with it.
 function(_rust_crate_link_runtime_libraries target)
     # Rust allocations go through AK so allocator overrides also apply across the FFI boundary.
     target_link_libraries(${target} INTERFACE AK)
+
+    if (rust_pgo STREQUAL "GENERATE")
+        # Nothing references the object that sets the runtime up when the program starts.
+        target_link_options(${target} INTERFACE "LINKER:-u,__llvm_profile_runtime")
+        target_link_libraries(${target} INTERFACE "${RUST_PROFILE_RUNTIME}")
+    endif()
 
     # Rust staticlibs bundle the standard library, which on Windows depends on system libraries.
     if (WIN32)
@@ -405,7 +453,7 @@ function(_rust_crate_common_setup)
         "CARGO_BUILD_RUSTC=${RUST_RUSTC}"
     )
 
-    list(APPEND cargo_env "CARGO_TARGET_${target_upper}_RUSTFLAGS=${RUSTC_TARGET_FLAGS}")
+    list(APPEND cargo_env "CARGO_TARGET_${target_upper}_RUSTFLAGS=${RUSTC_TARGET_FLAGS}${RUSTC_PGO_FLAGS}")
 
     # The optimized builds otherwise leave out every debug assertion, which then runs only in unit tests. A sanitizer
     # build is one that is run to find bugs, so it checks them too.
@@ -419,7 +467,9 @@ function(_rust_crate_common_setup)
 
     # Link-time optimization across the crates of each library, which also lets small functions of dependencies such as
     # the shared bytecode and GC crates be inlined into the interpreter and the JIT.
-    if (LADYBIRD_ENABLE_LTO AND NOT build_type_upper STREQUAL "DEBUG")
+    # Both builds for profile-guided optimization do this, whatever LADYBIRD_ENABLE_LTO says: the settings of the cargo
+    # profile are part of the names of the functions, so the recorded profile only fits a build with the same ones.
+    if ((LADYBIRD_ENABLE_LTO OR NOT rust_pgo STREQUAL "OFF") AND NOT build_type_upper STREQUAL "DEBUG")
         list(APPEND cargo_env "CARGO_PROFILE_RELEASE_LTO=fat" "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1")
     endif()
 

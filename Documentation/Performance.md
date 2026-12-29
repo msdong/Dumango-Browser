@@ -375,6 +375,31 @@ js shell, two builds, on a Zen 3 core:
 - Tried without a gain: sweeping dead cells by their mark bits alone, without touching them. The cache misses move to
   the next allocation; raytrace, splay and doxbee-promise change by 0 to 2 percent.
 
+## Profile-guided optimization of the Rust code (2026-12-28)
+
+Since 2026.48.193 the released builds are optimized with a recorded profile, but its flags only reached the C++
+compiler, while LibJS, LibRegex, the HTML parser, style and most of layout are Rust by now. `LADYBIRD_PGO` now covers
+the crates as well: the instrumented build writes their profile next to that of the C++ code, `Meta/pgo-train.py`
+merges it into `rust.profdata`, and the final build passes it to rustc.
+
+In the browser, compared with the release build of 2026.49.16 on the same computer and taking turns: Speedometer 3.1 has
+a mean of 10.23 instead of 9.04 (four runs each: 9.93, 10.00, 10.35, 10.62 and 9.05, 8.72, 9.21, 9.16), JetStream 3.0
+84.4 instead of 73.2 (one run each). Counted over five iterations of Speedometer, the main thread executes 12 percent
+fewer instructions and the other threads and processes 17 percent fewer. Both include the change to regular expressions
+below.
+
+
+- The js shell alone, with a profile of JetStream's subtests: 56 subtests take 12 percent fewer cycles and 10 percent
+  fewer instructions in the geometric mean, among them validatorjs 44, bigint-bigdenary 47, lazy-collections 28,
+  UniPoker 27, js-tokens 22 and doxbee-async 22 percent fewer cycles. This includes the gain for js-tokens below.
+- The names of Rust functions contain a hash of the settings of the cargo profile. If one of the two builds uses
+  link-time optimization and the other does not, no function finds its counts, and rustc only warns. Both builds
+  therefore always use the same settings for the crates.
+- The folder of the checkout and the C++ compiler do not matter, so with `LADYBIRD_RUST_PGO=USE` and `LADYBIRD_PGO=OFF`
+  a build with another C++ compiler can use the same Rust profile. The target triple does matter: a profile recorded on
+  Linux does not fit a build for Windows.
+- The libraries grow by about 1.5 percent.
+
 ## Patterns with the u and v flags (2026-12-28)
 
 `Vm::run` had a loop without checks for surrogate pairs and backward matching, but only for patterns without the u or v

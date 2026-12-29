@@ -341,12 +341,12 @@ endif()
 # Profile-guided optimization in two builds in the same build folder: GENERATE builds instrumented binaries, which record
 # where the time goes while Meta/pgo-train.py runs typical workloads with them; USE then builds with that profile, so
 # the compiler lays out hot code together, inlines along the paths actually taken and keeps cold code small.
+if (LADYBIRD_PGO_DIR)
+    set(pgo_dir "${LADYBIRD_PGO_DIR}")
+else()
+    set(pgo_dir "${CMAKE_BINARY_DIR}/pgo-profile")
+endif()
 if (NOT LADYBIRD_PGO STREQUAL "OFF")
-    if (LADYBIRD_PGO_DIR)
-        set(pgo_dir "${LADYBIRD_PGO_DIR}")
-    else()
-        set(pgo_dir "${CMAKE_BINARY_DIR}/pgo-profile")
-    endif()
     file(MAKE_DIRECTORY "${pgo_dir}")
     if (LADYBIRD_PGO STREQUAL "GENERATE")
         if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

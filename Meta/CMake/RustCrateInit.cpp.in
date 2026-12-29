@@ -4,6 +4,13 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#if defined(LADYBIRD_RUST_PGO_INSTRUMENTED)
+#    include <AK/InstrumentedProfile.h>
+
+// NB: Every library that links Rust code has a copy of LLVM's profile runtime of its own, which only it can reach.
+extern "C" int __llvm_profile_dump(void);
+#endif
+
 extern "C" void ladybird_init_rust_panic_@RUST_CRATE_NAME@();
 extern "C" void ladybird_init_rust_demangle_@RUST_CRATE_NAME@();
 
@@ -14,6 +21,9 @@ struct RustCrateInitializer {
     {
         ladybird_init_rust_panic_@RUST_CRATE_NAME@();
         ladybird_init_rust_demangle_@RUST_CRATE_NAME@();
+#if defined(LADYBIRD_RUST_PGO_INSTRUMENTED)
+        AK::add_instrumented_profile_writer(__llvm_profile_dump);
+#endif
     }
 };
 

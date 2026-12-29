@@ -82,6 +82,8 @@ set(LAGOM_LINK_POOL_SIZE "" CACHE STRING "The maximum number of parallel jobs to
 option(LADYBIRD_ENABLE_LTO "Enable link-time optimization" OFF)
 set(LADYBIRD_PGO "OFF" CACHE STRING "Profile-guided optimization: OFF, GENERATE (instrumented build that records a profile) or USE (build optimized with a recorded profile)")
 set_property(CACHE LADYBIRD_PGO PROPERTY STRINGS OFF GENERATE USE)
+set(LADYBIRD_RUST_PGO "" CACHE STRING "The same for the Rust code, whose profile does not depend on the C++ compiler; empty follows LADYBIRD_PGO")
+set_property(CACHE LADYBIRD_RUST_PGO PROPERTY STRINGS "" OFF GENERATE USE)
 set(LADYBIRD_PGO_DIR "" CACHE PATH "Folder of the recorded profile; defaults to pgo-profile in the build folder")
 option(ENABLE_LAGOM_COVERAGE_COLLECTION "Enable code coverage instrumentation for lagom binaries in clang" OFF)
 
