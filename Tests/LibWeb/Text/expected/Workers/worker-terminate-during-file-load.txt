@@ -1,0 +1,2 @@
+Not terminated: loading, loaded
+All workers ended

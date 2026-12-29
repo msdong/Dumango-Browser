@@ -9,15 +9,43 @@
 
 namespace Web::Fetch::Engine {
 
+// The attached transports of this thread that have neither delivered their whole body nor been stopped.
+static WholeBodyTransport::List& active_transports()
+{
+    static thread_local WholeBodyTransport::List transports;
+    return transports;
+}
+
 NonnullRefPtr<WholeBodyTransport> WholeBodyTransport::create()
 {
     return adopt_ref(*new WholeBodyTransport);
+}
+
+WholeBodyTransport::~WholeBodyTransport()
+{
+    // NB: A gate can let go of its transport without stopping it.
+    leave_active_transports();
+}
+
+void WholeBodyTransport::leave_active_transports()
+{
+    if (m_list_node.is_in_list())
+        m_list_node.remove();
+}
+
+void WholeBodyTransport::stop_all_on_this_thread()
+{
+    // NB: A stopped transport leaves the list.
+    while (RefPtr<WholeBodyTransport> transport = active_transports().first())
+        transport->stop();
 }
 
 void WholeBodyTransport::attach_to(FetchBodyDeliveryGate& gate)
 {
     VERIFY(!m_attached);
     m_attached = true;
+    if (!m_stopped)
+        active_transports().append(*this);
     gate.attach_transport(*this);
 }
 
@@ -56,6 +84,7 @@ void WholeBodyTransport::pause_body_delivery()
 void WholeBodyTransport::stop()
 {
     m_stopped = true;
+    leave_active_transports();
     m_body.clear();
     m_on_data = nullptr;
     m_on_delivered = nullptr;
@@ -94,8 +123,10 @@ void WholeBodyTransport::deliver()
 
     m_on_data = nullptr;
     m_on_stop = nullptr;
-    if (auto on_delivered = move(m_on_delivered))
+    if (auto on_delivered = move(m_on_delivered)) {
+        leave_active_transports();
         on_delivered();
+    }
 }
 
 }

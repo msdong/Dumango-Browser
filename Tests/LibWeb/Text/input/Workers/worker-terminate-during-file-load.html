@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        // NB: The font is larger than what a load hands over at once, so it arrives in several pieces.
+        const fontURL = new URL("../../../Assets/NotoEmoji.ttf", location.href).href;
+        const script = `
+            onmessage = async event => {
+                const face = new FontFace("Emoji", "url(" + event.data + ")");
+                const loaded = face.load();
+                postMessage("loading");
+                await loaded.then(() => postMessage("loaded"), error => postMessage("failed: " + error));
+            };
+        `;
+        const scriptURL = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
+
+        async function run(terminateAfter) {
+            const worker = new Worker(scriptURL);
+            const messages = [];
+            worker.onmessage = event => messages.push(event.data);
+            worker.postMessage(fontURL);
+            await waitForCondition(() => messages.length >= 1, 5000, 1);
+            if (terminateAfter === null)
+                await waitForCondition(() => messages.length >= 2, 5000, 1);
+            else
+                await timeout(terminateAfter);
+            worker.terminate();
+            await waitForCondition(() => internals.workerAgentCount() === 0, 5000, 1);
+            return messages;
+        }
+
+        println(`Not terminated: ${(await run(null)).join(", ")}`);
+        for (let i = 0; i < 40; ++i)
+            await run(i % 20);
+        println("All workers ended");
+    });
+</script>

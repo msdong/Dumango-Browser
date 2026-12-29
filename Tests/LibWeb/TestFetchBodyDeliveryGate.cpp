@@ -447,3 +447,43 @@ TEST_CASE(a_whole_body_transport_runs_no_stop_steps_after_delivering_the_whole_b
     harness.transport->stop();
     EXPECT(!stop_steps_ran);
 }
+
+TEST_CASE(whole_body_transports_that_are_not_done_can_be_stopped_together)
+{
+    WholeBodyHarness unfinished { NavigationHold::None };
+    unfinished.gate->grant_credit(300);
+    unfinished.set_body(1000);
+    bool unfinished_delivered = false;
+    unfinished.transport->when_delivered([&] { unfinished_delivered = true; });
+    size_t unfinished_stops = 0;
+    unfinished.transport->set_on_stop([&] { ++unfinished_stops; });
+    unfinished.loop.pump(Core::EventLoop::WaitMode::PollForEvents);
+    EXPECT_EQ(unfinished.take_deliveries(), (Vector<size_t> { 300 }));
+
+    WholeBodyTransport::stop_all_on_this_thread();
+    EXPECT_EQ(unfinished_stops, 1u);
+
+    // Nothing is delivered any more, and a transport is stopped only once.
+    unfinished.gate->grant_credit(1000);
+    WholeBodyTransport::stop_all_on_this_thread();
+    unfinished.loop.pump(Core::EventLoop::WaitMode::PollForEvents);
+    EXPECT_EQ(unfinished.take_deliveries(), (Vector<size_t> {}));
+    EXPECT(!unfinished_delivered);
+    EXPECT_EQ(unfinished_stops, 1u);
+}
+
+TEST_CASE(a_delivered_whole_body_transport_is_not_stopped)
+{
+    WholeBodyHarness harness { NavigationHold::None };
+    harness.gate->grant_credit(1000);
+    harness.set_body(1000);
+    bool delivered = false;
+    harness.transport->when_delivered([&] { delivered = true; });
+    size_t stops = 0;
+    harness.transport->set_on_stop([&] { ++stops; });
+    harness.loop.pump(Core::EventLoop::WaitMode::PollForEvents);
+    EXPECT(delivered);
+
+    WholeBodyTransport::stop_all_on_this_thread();
+    EXPECT_EQ(stops, 0u);
+}

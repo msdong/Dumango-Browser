@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/Function.h>
+#include <AK/IntrusiveList.h>
 #include <LibCore/ImmutableBytes.h>
 #include <LibRequests/Request.h>
 #include <LibWeb/Export.h>
@@ -21,6 +22,11 @@ public:
     using OnData = Function<void(Requests::ResponseData)>;
 
     [[nodiscard]] static NonnullRefPtr<WholeBodyTransport> create();
+    virtual ~WholeBodyTransport() override;
+
+    // Stops every transport of this thread that still has something to deliver. What such a transport is to call keeps
+    // the transport itself alive, along with roots into the heap of the agent, so an agent that ends has to call this.
+    static void stop_all_on_this_thread();
 
     void attach_to(FetchBodyDeliveryGate&);
     [[nodiscard]] bool is_attached() const { return m_attached; }
@@ -40,6 +46,7 @@ public:
 private:
     WholeBodyTransport() = default;
 
+    void leave_active_transports();
     void schedule_delivery();
     void deliver();
 
@@ -52,6 +59,11 @@ private:
     bool m_attached { false };
     bool m_delivery_scheduled { false };
     bool m_stopped { false };
+
+    IntrusiveListNode<WholeBodyTransport> m_list_node;
+
+public:
+    using List = IntrusiveList<&WholeBodyTransport::m_list_node>;
 };
 
 }

@@ -34,9 +34,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - When a service worker ended without answering a request of its page, its thread changed a counter that belongs to the
   thread of the page. Now it holds nothing of the page, only a number by which the page finds the request again.
 
-### More to go on for a rare crash when a worker ends
-- During one test run, a worker's process crashed because something still referred to an object of the worker as its
-  memory was taken down. The cause is not known yet. The log now names the object and where the reference was made.
+### A tab no longer crashes when a worker ends while it loads a local file
+- When a worker ended while a file that does not come over the network was still being handed to it, such as a font of a
+  local page, the process of the tab crashed. Such a load is now stopped along with the worker, as network requests
+  already were.
+- Should anything else ever refer to an object of a worker as its memory is taken down, the log now names the object and
+  where the reference was made.
 
 ### Less work until a page appears
 - On a repeated visit, the first content of bbc.com appears about 11 % sooner (median 455 → 406 ms, sooner in all 15
