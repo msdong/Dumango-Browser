@@ -541,6 +541,8 @@ Heap::~Heap()
     collect_garbage(CollectionType::CollectEverything);
 
     // A root that outlives its heap would reach into freed memory when it goes.
+    for (auto& root : m_roots)
+        dbgln("A root to a {} outlives its heap, created at {}", root.cell()->class_name(), root.source_location());
     VERIFY(m_roots.is_empty());
 
     FFI::rust_gc_identity_hashes_destroy(m_identity_hashes);

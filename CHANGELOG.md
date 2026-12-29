@@ -30,6 +30,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - A test helper dropped messages that arrived together with the one it waited for, so the tests for broken HTTP/2
   connections could wait forever on a busy computer. The browser itself was not affected.
 
+### More to go on for a rare crash when a worker ends
+- During one test run, a worker's process crashed because something still referred to an object of the worker as its
+  memory was taken down. The cause is not known yet. The log now names the object and where the reference was made.
+
 ## 2026.49.16 – 2026-12-28
 
 ### Pages show up sooner, above all on a second visit
