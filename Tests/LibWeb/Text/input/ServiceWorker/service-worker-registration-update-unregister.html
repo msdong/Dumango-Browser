@@ -14,8 +14,9 @@
             reflect_headers_in_body: true,
         });
 
+        // NB: A worker is the registration's active worker already while it is still "activating".
         async function waitForActive(registration) {
-            while (!registration.active || registration.installing || registration.waiting)
+            while (registration.active?.state !== "activated" || registration.installing || registration.waiting)
                 await new Promise(resolve => setTimeout(resolve, 10));
         }
 

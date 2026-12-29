@@ -30,6 +30,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - A test helper dropped messages that arrived together with the one it waited for, so the tests for broken HTTP/2
   connections could wait forever on a busy computer. The browser itself was not affected.
 
+### Two threads no longer share a counter when a service worker does not answer
+- When a service worker ended without answering a request of its page, its thread changed a counter that belongs to the
+  thread of the page. Now it holds nothing of the page, only a number by which the page finds the request again.
+
 ### More to go on for a rare crash when a worker ends
 - During one test run, a worker's process crashed because something still referred to an object of the worker as its
   memory was taken down. The cause is not known yet. The log now names the object and where the reference was made.

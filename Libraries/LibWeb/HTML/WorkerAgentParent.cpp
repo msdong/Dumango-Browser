@@ -524,10 +524,13 @@ void WorkerAgentParent::dispatch_service_worker_event(Utf16FlyString type, Funct
     auto id = m_next_service_worker_event_id++;
     m_pending_service_worker_events.set(id, move(on_done));
     watch_service_worker_task(id);
-    m_dedicated_worker_thread_link->dispatch_service_worker_event(move(type), [parent = GC::Weak<WorkerAgentParent> { *this }, id](bool succeeded) {
-        if (!parent)
+    // NB: The worker's thread frees this callback if it never answers, so it must not hold a pointer into this heap, not
+    //     even a weak one, whose reference count only this thread may change.
+    m_dedicated_worker_thread_link->dispatch_service_worker_event(move(type), [owner_token = m_owner_token, id](bool succeeded) {
+        auto parent = worker_agent_parents().find(owner_token);
+        if (parent == worker_agent_parents().end())
             return;
-        if (auto on_done = parent->m_pending_service_worker_events.take(id); on_done.has_value())
+        if (auto on_done = parent->value->m_pending_service_worker_events.take(id); on_done.has_value())
             (*on_done)(succeeded);
     },
         move(event_data));
@@ -543,10 +546,12 @@ void WorkerAgentParent::dispatch_service_worker_fetch(ServiceWorker::ServiceWork
     auto id = m_next_service_worker_event_id++;
     m_pending_service_worker_fetches.set(id, move(on_done));
     watch_service_worker_task(id);
-    m_dedicated_worker_thread_link->dispatch_service_worker_fetch(move(request), [parent = GC::Weak<WorkerAgentParent> { *this }, id](ServiceWorker::ServiceWorkerFetchOutcome outcome) {
-        if (!parent)
+    // NB: As above, this callback holds nothing of this heap.
+    m_dedicated_worker_thread_link->dispatch_service_worker_fetch(move(request), [owner_token = m_owner_token, id](ServiceWorker::ServiceWorkerFetchOutcome outcome) {
+        auto parent = worker_agent_parents().find(owner_token);
+        if (parent == worker_agent_parents().end())
             return;
-        if (auto on_done = parent->m_pending_service_worker_fetches.take(id); on_done.has_value())
+        if (auto on_done = parent->value->m_pending_service_worker_fetches.take(id); on_done.has_value())
             (*on_done)(move(outcome));
     });
 }
