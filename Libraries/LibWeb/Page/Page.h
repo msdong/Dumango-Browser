@@ -647,6 +647,7 @@ public:
     void keep_document_for_back_forward(DOM::Document&);
     GC::Ptr<DOM::Document> take_document_from_back_forward_cache(UniqueNodeID);
     void drop_document_from_back_forward_cache(HTML::CrossProcessId);
+    bool keeps_document_for_back_forward(DOM::Document const&) const;
     size_t back_forward_cache_size() const { return m_back_forward_cache.size(); }
 
     // HTTPS-Only Mode: a top-level navigation to an http: URL goes to its https: URL instead, unless the user chose to

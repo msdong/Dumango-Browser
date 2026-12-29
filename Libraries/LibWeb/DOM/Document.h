@@ -1396,7 +1396,7 @@ public:
     // cache, if it is eligible once its unload handlers ran.
     void set_may_enter_back_forward_cache() { m_may_enter_back_forward_cache = true; }
     bool is_eligible_for_back_forward_cache() const;
-    void set_restored_from_back_forward_cache() { m_restored_from_back_forward_cache = true; }
+    void set_restored_from_back_forward_cache();
     void reactivate(NonnullRefPtr<HTML::SessionHistoryEntry> reactivated_entry, Optional<Vector<NonnullRefPtr<HTML::SessionHistoryEntry>>> const& navigable_entries);
 
     HTML::ListOfAvailableImages& list_of_available_images();
@@ -2054,6 +2054,9 @@ private:
     [[nodiscard]] bool has_layout_root() const { return has_layout_box(); }
     [[nodiscard]] Layout::Node* layout_root_if_live(Layout::BegunRead const& read) const;
     void tear_down_layout_tree();
+    void tear_down_layout_tree_after_page_load();
+    bool is_layout_tree_teardown_pending() const;
+    void finish_pending_layout_tree_teardown();
     void process_pending_top_layer_layout_changes(Layout::BegunRead const& read);
 
     void update_active_element();

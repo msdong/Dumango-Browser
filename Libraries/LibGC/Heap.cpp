@@ -58,6 +58,9 @@ static constexpr size_t GC_MIN_BYTES_THRESHOLD { 32 * 1024 * 1024 };
 static constexpr size_t GC_MIN_BYTES_THRESHOLD_WHILE_LOADING { 64 * 1024 * 1024 };
 static constexpr auto GC_LONGEST_PAGE_LOAD = AK::Duration::from_seconds(8);
 
+// How long a heap waits for the page that replaces the one it has.
+static constexpr auto GC_LONGEST_WAIT_FOR_NEXT_PAGE = AK::Duration::from_seconds(2);
+
 // The share of running time we want to spend collecting. A cycle costs its mark and sweep time and lasts as long as it
 // takes to allocate its budget, so meeting this share takes a budget of allocation_rate * cost * (1 - u) / u.
 static constexpr double GC_TARGET_TIME_FRACTION { 0.1 };
@@ -2450,7 +2453,8 @@ void Heap::idle_gc_on_timer()
 {
     // Leave an in-progress incremental sweep alone; it is already reclaiming memory. A GC deferral means now is not a
     // safe time to collect. In both cases we reconsider on the next tick.
-    if (m_incremental_sweep_active || is_gc_deferred())
+    // NB: A page that loads keeps the processor busy enough. Its load ends with a collection of its own.
+    if (m_incremental_sweep_active || is_gc_deferred() || is_loading_page())
         return;
 
     // NB: Only a heap whose outermost event loop turns hold no cells ever runs a collection that moves them, so no other
@@ -2512,6 +2516,15 @@ bool Heap::is_loading_page() const
 size_t Heap::min_gc_bytes_threshold() const
 {
     return is_loading_page() ? GC_MIN_BYTES_THRESHOLD_WHILE_LOADING : GC_MIN_BYTES_THRESHOLD;
+}
+
+void Heap::did_start_leaving_page()
+{
+    VERIFY(is_on_owner_thread());
+    // NB: What arrives may turn out to be a download or nothing at all, so this alone leaves the threshold as it is
+    //     and lasts for a short time only.
+    if (!is_loading_page())
+        m_page_load_deadline = MonotonicTime::now_coarse() + GC_LONGEST_WAIT_FOR_NEXT_PAGE;
 }
 
 void Heap::did_start_loading_page()

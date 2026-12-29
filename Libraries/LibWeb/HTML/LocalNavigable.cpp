@@ -810,16 +810,11 @@ Vector<GC::Root<LocalNavigable>> LocalNavigable::hosted_inclusive_descendant_nav
     auto document = active_document();
     if (!document)
         return navigables;
-    document->for_each_shadow_including_descendant([&](DOM::Node& node) {
-        if (auto* container = as_if<NavigableContainer>(node)) {
-            if (auto content_navigable = container->content_navigable()) {
-                // AD-HOC: If the descendant navigable doesn't have an active document, just skip over it.
-                if (auto* local_content_navigable = as_if<LocalNavigable>(*content_navigable); local_content_navigable && local_content_navigable->active_document())
-                    navigables.extend(local_content_navigable->hosted_inclusive_descendant_navigables());
-            }
-        }
-        return TraversalDecision::Continue;
-    });
+    for (auto const& container : NavigableContainer::with_content_navigable_in(*document)) {
+        // AD-HOC: If the descendant navigable doesn't have an active document, just skip over it.
+        if (auto* local_content_navigable = as_if<LocalNavigable>(*container->content_navigable()); local_content_navigable && local_content_navigable->active_document())
+            navigables.extend(local_content_navigable->hosted_inclusive_descendant_navigables());
+    }
     return navigables;
 }
 
@@ -4285,6 +4280,8 @@ void LocalNavigable::run_navigation_unload_check(Utf16String const& navigation_i
                 return;
             }
 
+            if (self.is_top_level_traversable())
+                self.heap().did_start_leaving_page();
             completion_steps->function()(true);
         }));
 }

@@ -7,6 +7,7 @@
  */
 
 #include <AK/NeverDestroyed.h>
+#include <AK/QuickSort.h>
 #include <LibGC/Heap.h>
 #include <LibURL/Origin.h>
 #include <LibWeb/DOM/Document.h>
@@ -42,6 +43,54 @@ HashTable<NavigableContainer*>& NavigableContainer::all_instances()
 {
     static NeverDestroyed<HashTable<NavigableContainer*>> set;
     return *set;
+}
+
+// Whether a node comes before another one of the same document in shadow-including tree order, where the shadow tree of
+// an element comes before its children.
+static bool precedes_in_shadow_including_tree_order(DOM::Node const& node, DOM::Node const& other)
+{
+    auto inclusive_ancestors_of = [](DOM::Node const& node) {
+        Vector<DOM::Node const*, 32> ancestors;
+        for (auto const* ancestor = &node; ancestor; ancestor = ancestor->parent_or_shadow_host())
+            ancestors.append(ancestor);
+        return ancestors;
+    };
+    auto node_ancestors = inclusive_ancestors_of(node);
+    auto other_ancestors = inclusive_ancestors_of(other);
+    size_t node_depth = node_ancestors.size();
+    size_t other_depth = other_ancestors.size();
+    while (node_depth > 0 && other_depth > 0 && node_ancestors[node_depth - 1] == other_ancestors[other_depth - 1]) {
+        --node_depth;
+        --other_depth;
+    }
+    if (other_depth == 0)
+        return false;
+    if (node_depth == 0)
+        return true;
+    auto const& node_side = *node_ancestors[node_depth - 1];
+    auto const& other_side = *other_ancestors[other_depth - 1];
+    if (node_side.is_shadow_root())
+        return true;
+    if (other_side.is_shadow_root())
+        return false;
+    return node_side.is_before(other_side);
+}
+
+Vector<GC::Ref<NavigableContainer>> NavigableContainer::with_content_navigable_in(DOM::Document const& document)
+{
+    // OPTIMIZATION: Few elements are navigable containers, so looking at all of them takes less than a walk of the
+    //               document, which leaving a large page would otherwise wait for several times.
+    Vector<GC::Ref<NavigableContainer>> containers;
+    for (auto* container : all_instances()) {
+        if (container->content_navigable() && &container->document() == &document && &container->shadow_including_root() == &document)
+            containers.append(*container);
+    }
+    if (containers.size() > 1) {
+        quick_sort(containers, [](auto const& a, auto const& b) {
+            return precedes_in_shadow_including_tree_order(*a, *b);
+        });
+    }
+    return containers;
 }
 
 NavigableContainer::NavigableContainer(DOM::Document& document, DOM::QualifiedName qualified_name)

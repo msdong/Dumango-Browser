@@ -2689,7 +2689,7 @@ using CompilationVisitor = Function<bool(RustRule::Type, StyleSheetState const&,
 static void visit_compilation(StyleSheetState const& sheet, u64 rule_identity, DOM::Document const& document, Parser::ValueParserFFI::NativeCompilationPurpose purpose, CompilationVisitor const& visit, Parser::ValueParserFFI::NativeStylePublication const& publication)
 {
     // An implicit scope is named by its root's identity, which a root still waiting to arrive takes first.
-    if (sheet.native_rules().has_implicit_scope())
+    if (rule_identity == 0 ? sheet.native_rules().has_implicit_scope() : sheet.native_rules().rule_may_have_implicit_scope(rule_identity))
         take_in_pending_style_arrivals(const_cast<DOM::Document&>(document));
     MediaEnvironmentSnapshot environment { document };
     Parser::ValueParserFFI::NativeCompilationCallbacks callbacks {

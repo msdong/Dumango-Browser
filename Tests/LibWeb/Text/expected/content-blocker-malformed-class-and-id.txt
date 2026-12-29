@@ -1,0 +1,6 @@
+a class beside a malformed id: none
+an id beside a malformed class: none
+names without a rule: block
+with a rule: none
+without its rule: block
+a new element: none

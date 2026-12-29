@@ -588,12 +588,23 @@ fn cosmetic_css_for_url(engine: &ContentBlockerEngine, url: &str, classes: &[&st
     css
 }
 
-fn has_generic_cosmetic_selectors_for_url(
+/// What the generic cosmetic rules have to say about some classes and ids on a page.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FfiGenericCosmeticSelectors {
+    /// No rule names any of them, on whatever page.
+    NamedByNoRule,
+    /// Rules name some of them, all of which the page excepts.
+    ExceptedByPage,
+    HiddenOnPage,
+}
+
+fn generic_cosmetic_selectors_for_url(
     engine: &ContentBlockerEngine,
     url: &str,
     classes: &[&str],
     ids: &[&str],
-) -> bool {
+) -> FfiGenericCosmeticSelectors {
     let has_selectors_with_exceptions = |exceptions: &HashSet<String>| {
         !engine
             .engine
@@ -608,10 +619,14 @@ fn has_generic_cosmetic_selectors_for_url(
 
     // OPTIMIZATION: No rule names most classes and ids, whatever the page excepts.
     if !has_selectors_with_exceptions(&HashSet::new()) {
-        return false;
+        return FfiGenericCosmeticSelectors::NamedByNoRule;
     }
     let page = engine.generic_exceptions.of(&engine.engine, url);
-    !page.generichide && has_selectors_with_exceptions(&page.exceptions)
+    if !page.generichide && has_selectors_with_exceptions(&page.exceptions) {
+        FfiGenericCosmeticSelectors::HiddenOnPage
+    } else {
+        FfiGenericCosmeticSelectors::ExceptedByPage
+    }
 }
 
 /// Only selector lists of two or more items are hidden by class or ID; the engine handles the others.
@@ -1354,29 +1369,30 @@ pub extern "C" fn rust_content_blocker_page_script(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn rust_content_blocker_has_generic_cosmetic_selectors(
+pub extern "C" fn rust_content_blocker_generic_cosmetic_selectors(
     engine: Option<&ContentBlockerEngine>,
     url: ak::Span<'_, u8>,
     classes: ak::Span<'_, u8>,
     ids: ak::Span<'_, u8>,
-) -> bool {
+) -> FfiGenericCosmeticSelectors {
     abort_on_panic(|| {
         let Some(engine) = engine else {
-            return false;
+            return FfiGenericCosmeticSelectors::NamedByNoRule;
         };
+        // NB: What cannot be read was not looked up, so nobody may remember that no rule names it.
         let Some(url) = as_str(url) else {
-            return false;
+            return FfiGenericCosmeticSelectors::ExceptedByPage;
         };
         let Some(classes) = as_str(classes) else {
-            return false;
+            return FfiGenericCosmeticSelectors::ExceptedByPage;
         };
         let Some(ids) = as_str(ids) else {
-            return false;
+            return FfiGenericCosmeticSelectors::ExceptedByPage;
         };
 
         let classes: Vec<_> = classes.lines().collect();
         let ids: Vec<_> = ids.lines().collect();
-        has_generic_cosmetic_selectors_for_url(engine, url, &classes, &ids)
+        generic_cosmetic_selectors_for_url(engine, url, &classes, &ids)
     })
 }
 
@@ -1407,7 +1423,9 @@ mod tests {
     #[test]
     fn generic_selectors_are_needed_only_where_the_page_does_not_except_them() {
         let engine = engine("##.werbung\nausnahme.example#@#.werbung\n@@||ohne.example^$generichide\n");
-        let needs = |url: &str, class: &str| has_generic_cosmetic_selectors_for_url(&engine, url, &[class], &[]);
+        let needs = |url: &str, class: &str| {
+            generic_cosmetic_selectors_for_url(&engine, url, &[class], &[]) == FfiGenericCosmeticSelectors::HiddenOnPage
+        };
         assert!(needs("https://normal.example/", "werbung"));
         assert!(!needs("https://normal.example/", "inhalt"));
         assert!(!needs("https://ausnahme.example/", "werbung"));

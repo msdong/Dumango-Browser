@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<div id="target" class="a b c d">text</div>
+<style id="style">
+    .first { width: 1px }
+</style>
+<ol><li id="item" style="display: inline list-item; list-style: marks inside">x</li></ol>
+<iframe id="frame" style="width: 100px"></iframe>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        const sheet = style.sheet;
+        const add = (rule, index = sheet.cssRules.length) => sheet.insertRule(rule, index);
+        const width = () => getComputedStyle(target).width;
+
+        // Each of these has its own media queries, at any depth, and no other rule's to evaluate.
+        add("@media (min-width: 1px) { @media (max-width: 1px) { .a { width: 10px } } }");
+        println(`a nested query that does not hold: ${width() === "10px"}`);
+        add("@supports (display: grid) { @media (min-width: 1px) { .a { width: 11px } } }");
+        println(`a query inside of @supports: ${width()}`);
+        add("@supports (display: nonsense) { @media (min-width: 1px) { .a { width: 12px } } }");
+        println(`one inside of @supports that does not hold: ${width()}`);
+        add("@media (max-width: 1px) { .a { width: 13px } }");
+        println(`one that does not hold: ${width()}`);
+        add("@media (min-width: 1px) { .b { width: 14px } }", 0);
+        println(`one at the front: ${width()}`);
+        add("@media print { .a { width: 15px } }", 1);
+        println(`one for print: ${width()}`);
+
+        // An @scope without a root is scoped to the parent of the style element.
+        add("@media (min-width: 1px) { @scope { .c { height: 21px } } }");
+        println(`an implicit scope inside of a media rule: ${getComputedStyle(target).height}`);
+
+        // Counter styles, on their own and inside of other rules.
+        const itemWidth = item.getBoundingClientRect().width;
+        add("@media (min-width: 1px) { @counter-style marks { system: cyclic; symbols: 'long mark'; suffix: ' ' } }");
+        println(`a counter style inside of a media rule widens the marker: ${item.getBoundingClientRect().width > itemWidth + 10}`);
+
+        // The queries of rules that arrived later are followed as the viewport changes.
+        const inner = frame.contentDocument;
+        inner.body.innerHTML = "<style id=s></style><p id=p>text</p>";
+        const innerSheet = inner.getElementById("s").sheet;
+        innerSheet.insertRule("p { width: 1px }", 0);
+        const innerWidth = () => frame.contentWindow.getComputedStyle(inner.getElementById("p")).width;
+        println(`in the frame: ${innerWidth()}`);
+        innerSheet.insertRule("@media (min-width: 200px) { p { width: 2px } }", 1);
+        innerSheet.insertRule("@supports (display: grid) { @media (min-width: 300px) { p { width: 3px } } }", 2);
+        println(`with rules for a wider one: ${innerWidth()}`);
+        for (const size of [250, 350, 250, 100]) {
+            frame.style.width = `${size}px`;
+            println(`at ${size}px: ${innerWidth()}`);
+        }
+
+        // Neighbours of a rule go on to hold as rules arrive between them and leave.
+        sheet.deleteRule(0);
+        println(`without the first rule: ${width()}`);
+        add(".d { width: 16px }", 1);
+        println(`with a rule in the middle: ${width()}`);
+    });
+</script>

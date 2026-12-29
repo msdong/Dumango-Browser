@@ -134,3 +134,22 @@ TEST_CASE(what_a_page_load_left_behind_is_collected_after_it)
     heap.did_finish_loading_page();
     event_loop.spin_until([] { return s_abandoned_cell_was_destroyed; });
 }
+
+TEST_CASE(what_a_page_being_left_abandoned_waits_for_the_next_page_only_for_a_short_time)
+{
+    Core::EventLoop event_loop;
+    GC::Heap heap([](auto&) { }, GC::Heap::BecomeThreadDefault::No);
+
+    s_abandoned_cell_was_destroyed = false;
+    heap.did_start_leaving_page();
+    allocate_abandoned_cell(heap);
+    GC::scrub_stack_for_testing();
+
+    heap.did_abandon_object_graph();
+    auto start = MonotonicTime::now();
+    event_loop.spin_until([&] { return s_abandoned_cell_was_destroyed || MonotonicTime::now() - start > AK::Duration::from_milliseconds(1200); });
+    EXPECT(!s_abandoned_cell_was_destroyed);
+
+    // No page ever arrives.
+    event_loop.spin_until([] { return s_abandoned_cell_was_destroyed; });
+}

@@ -78,26 +78,44 @@ pub extern "C" fn rust_rule_view_type(view: &NativeRuleView<'_>) -> NativeRuleTy
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_rule_list_has_implicit_scope(list: &NativeRuleList) -> bool {
-    list.visit_descendant_rules(&mut |rule| {
-        if rule.scope().is_some_and(|scope| scope.start.is_none()) {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
-    })
-    .is_break()
+    list.visit_descendant_rules(&mut find_implicit_scope).is_break()
+}
+
+fn find_implicit_scope(rule: RuleRef<'_>) -> ControlFlow<()> {
+    if rule.scope().is_some_and(|scope| scope.start.is_none()) {
+        ControlFlow::Break(())
+    } else {
+        ControlFlow::Continue(())
+    }
+}
+
+/// Whether the rule `identity` of the list or a list below it may be, hold or lie inside an implicit scope.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_rule_list_rule_may_have_implicit_scope(list: &NativeRuleList, identity: u64) -> bool {
+    // NB: Nothing contains a rule of the list itself, so only what it holds counts.
+    match list.own_rule(identity) {
+        Some((_, rule)) => RuleRef::Materialized(&rule).visit_subtree(&mut find_implicit_scope).is_break(),
+        None => rust_rule_list_has_implicit_scope(list),
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_rule_list_has_counter_style_rules(list: &NativeRuleList) -> bool {
-    list.visit_descendant_rules(&mut |rule| {
-        if rule.rule_type() == NativeRuleType::CounterStyle {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
-    })
-    .is_break()
+    list.visit_descendant_rules(&mut find_counter_style).is_break()
+}
+
+fn find_counter_style(rule: RuleRef<'_>) -> ControlFlow<()> {
+    if rule.rule_type() == NativeRuleType::CounterStyle {
+        ControlFlow::Break(())
+    } else {
+        ControlFlow::Continue(())
+    }
+}
+
+/// Whether the rule is or holds a `@counter-style` rule.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_rule_has_counter_style_rules(rule: &NativeRule) -> bool {
+    RuleRef::Materialized(rule).visit_subtree(&mut find_counter_style).is_break()
 }
 
 #[unsafe(no_mangle)]
@@ -564,6 +582,12 @@ impl<'a> RuleRef<'a> {
             Self::Shared(rule, base) => rule.visit_children(&mut |child| visit(Self::Shared(child, base))),
         }
     }
+
+    /// Visits the rule and then the rules it holds, at any depth.
+    pub(crate) fn visit_subtree(self, visit: &mut impl FnMut(RuleRef<'_>) -> ControlFlow<()>) -> ControlFlow<()> {
+        visit(self)?;
+        self.visit_children(&mut |child| child.visit_subtree(visit))
+    }
 }
 
 impl NativeRuleList {
@@ -571,11 +595,7 @@ impl NativeRuleList {
         &self,
         visit: &mut impl FnMut(RuleRef<'_>) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
-        fn walk(rule: RuleRef<'_>, visit: &mut impl FnMut(RuleRef<'_>) -> ControlFlow<()>) -> ControlFlow<()> {
-            visit(rule)?;
-            rule.visit_children(&mut |child| walk(child, visit))
-        }
-        self.visit_rules(&mut |rule| walk(rule, visit))
+        self.visit_rules(&mut |rule| rule.visit_subtree(visit))
     }
 
     /// Visits the rules of [`Self::visit_rules`] a media evaluation reaches while the media of the list's sheet holds

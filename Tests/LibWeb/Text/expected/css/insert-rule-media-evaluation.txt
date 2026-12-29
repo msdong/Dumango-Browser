@@ -1,0 +1,16 @@
+a nested query that does not hold: false
+a query inside of @supports: 11px
+one inside of @supports that does not hold: 11px
+one that does not hold: 11px
+one at the front: 11px
+one for print: 11px
+an implicit scope inside of a media rule: 21px
+a counter style inside of a media rule widens the marker: true
+in the frame: 1px
+with rules for a wider one: 1px
+at 250px: 2px
+at 350px: 3px
+at 250px: 2px
+at 100px: 1px
+without the first rule: 11px
+with a rule in the middle: 11px

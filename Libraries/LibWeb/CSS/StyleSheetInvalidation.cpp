@@ -30,6 +30,16 @@ void invalidate_rule_cache_after_style_sheet_change(StyleScope& style_scope, Sty
         style_scope.invalidate_counter_style_cache();
 }
 
+void invalidate_rule_cache_after_rule_insertion(StyleSheetState const& style_sheet, RustRule const& rule)
+{
+    auto const brings_counter_style = Parser::ValueParserFFI::rust_rule_has_counter_style_rules(rule.handle());
+    style_sheet.for_each_owning_style_scope([&](StyleScope& style_scope) {
+        style_scope.invalidate_style_cache();
+        if (brings_counter_style || style_scope.sheets_define_counter_styles())
+            style_scope.invalidate_counter_style_cache();
+    });
+}
+
 void invalidate_rule_cache_for_style_sheet_owners(StyleSheetState const& style_sheet)
 {
     style_sheet.for_each_owning_style_scope([&](StyleScope& style_scope) {

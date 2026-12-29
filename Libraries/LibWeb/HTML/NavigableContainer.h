@@ -23,6 +23,10 @@ public:
 
     static HashTable<NavigableContainer*>& all_instances();
 
+    // The containers among the shadow-including descendants of the document that have a content navigable, in
+    // shadow-including tree order.
+    static Vector<GC::Ref<NavigableContainer>> with_content_navigable_in(DOM::Document const&);
+
     GC::Ptr<Navigable> content_navigable() { return m_content_navigable; }
     GC::Ptr<Navigable const> content_navigable() const { return m_content_navigable; }
 

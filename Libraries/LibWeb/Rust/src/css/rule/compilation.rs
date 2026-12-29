@@ -501,6 +501,12 @@ fn visit_compilation(
         visit_list(sheet.rules(), sheet, source, &context, environment, host, publication);
         return;
     }
+    // OPTIMIZATION: A rule of the sheet itself is found without looking into any other rule.
+    if let Some((_, rule)) = sheet.rules().own_rule(rule_identity) {
+        let rule = RuleRef::Materialized(&rule);
+        visit_rule(rule, sheet, source, &context, environment, host, publication);
+        return;
+    }
     fn holds_rule(rule: RuleRef<'_>, identity: u64, sheet: &NativeStyleSheet) -> bool {
         let visit = |child: RuleRef<'_>, sheet: &NativeStyleSheet| {
             if child.identity() == identity || holds_rule(child, identity, sheet) {

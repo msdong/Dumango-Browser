@@ -2935,6 +2935,11 @@ void Page::keep_document_for_back_forward(DOM::Document& document)
         m_back_forward_cache_timer->start();
 }
 
+bool Page::keeps_document_for_back_forward(DOM::Document const& document) const
+{
+    return any_of(m_back_forward_cache, [&](auto const& entry) { return entry.document.ptr() == &document; });
+}
+
 GC::Ptr<DOM::Document> Page::take_document_from_back_forward_cache(UniqueNodeID document_id)
 {
     evict_expired_back_forward_cache_entries();

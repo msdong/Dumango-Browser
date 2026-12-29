@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AnyOf.h>
 #include <AK/ScopeGuard.h>
 #include <AK/StringBuilder.h>
 #include <AK/Vector.h>
@@ -88,6 +89,10 @@ static ErrorOr<String> join_lines(ReadonlySpan<Utf16FlyString> lines)
 {
     StringBuilder builder;
     for (auto const& line : lines) {
+        // NB: No rule can name a class or an ID with an unpaired surrogate. A page that has one keeps the rules for all
+        //     its others.
+        if (!line.view().validate())
+            continue;
         builder.append(TRY(line.view().to_utf8()));
         builder.append('\n');
     }
@@ -173,6 +178,8 @@ ErrorOr<void> ContentBlocker::set_rules(ReadonlyBytes rules_bytes, Core::Immutab
         ContentBlocking::FFI::rust_content_blocker_free(m_engine.exchange(nullptr));
         m_engine_data = {};
         m_has_cosmetic_rules = false;
+        m_classes_named_by_no_rule.clear();
+        m_ids_named_by_no_rule.clear();
         return {};
     }
 
@@ -195,6 +202,8 @@ ErrorOr<void> ContentBlocker::set_rules(ReadonlyBytes rules_bytes, Core::Immutab
     ContentBlocking::FFI::rust_content_blocker_free(m_engine.exchange(engine));
     m_engine_data = move(buffer);
     m_has_cosmetic_rules = has_cosmetic_rules;
+    m_classes_named_by_no_rule.clear();
+    m_ids_named_by_no_rule.clear();
     return {};
 }
 
@@ -315,6 +324,13 @@ Utf16String ContentBlocker::cosmetic_style_sheet_for_url(URL::URL const& url, Re
         ids_bytes.bytes()));
 }
 
+bool ContentBlocker::may_have_generic_cosmetic_selectors(ReadonlySpan<Utf16FlyString> classes, ReadonlySpan<Utf16FlyString> ids) const
+{
+    MutexLocker locker(m_mutex);
+    return any_of(classes, [&](auto const& class_name) { return !m_classes_named_by_no_rule.contains(class_name); })
+        || any_of(ids, [&](auto const& id) { return !m_ids_named_by_no_rule.contains(id); });
+}
+
 bool ContentBlocker::has_generic_cosmetic_selectors_for_url(URL::URL const& url, ReadonlySpan<Utf16FlyString> classes, ReadonlySpan<Utf16FlyString> ids) const
 {
     if (!has_cosmetic_rules())
@@ -336,11 +352,24 @@ bool ContentBlocker::has_generic_cosmetic_selectors_for_url(URL::URL const& url,
     auto* engine = m_engine.load();
     if (!engine)
         return false;
-    return ContentBlocking::FFI::rust_content_blocker_has_generic_cosmetic_selectors(
+    auto selectors = ContentBlocking::FFI::rust_content_blocker_generic_cosmetic_selectors(
         engine,
         url_string.bytes(),
         classes_bytes.bytes(),
         ids_bytes.bytes());
+
+    // OPTIMIZATION: The pages of a site use the same classes and ids over and over, and no rule names most of them.
+    if (selectors == ContentBlocking::FFI::FfiGenericCosmeticSelectors::NamedByNoRule) {
+        auto remember = [](HashTable<Utf16FlyString>& tokens, ReadonlySpan<Utf16FlyString> new_tokens) {
+            if (tokens.size() + new_tokens.size() > max_remembered_tokens)
+                tokens.clear();
+            for (auto const& token : new_tokens)
+                tokens.set(token);
+        };
+        remember(m_classes_named_by_no_rule, classes);
+        remember(m_ids_named_by_no_rule, ids);
+    }
+    return selectors == ContentBlocking::FFI::FfiGenericCosmeticSelectors::HiddenOnPage;
 }
 
 Utf16String ContentBlocker::page_script_for_url(URL::URL const& url) const

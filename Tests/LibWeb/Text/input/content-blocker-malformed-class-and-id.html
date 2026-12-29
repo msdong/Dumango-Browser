@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<script src="./include.js"></script>
+<body></body>
+<script>
+    test(() => {
+        internals.setContentBlockers("##.ad\n###sponsor\n##.later");
+
+        const add = (className, id) => {
+            const element = document.createElement("div");
+            element.className = className;
+            element.id = id;
+            document.body.appendChild(element);
+            return element;
+        };
+        const display = element => getComputedStyle(element).display;
+
+        const first = add("ad", "broken\ud800");
+        const second = add("\udc00broken other", "sponsor");
+        println(`a class beside a malformed id: ${display(first)}`);
+        println(`an id beside a malformed class: ${display(second)}`);
+
+        // Names that no rule knew at first are looked up again with new rules.
+        const third = add("unknown", "nobody");
+        println(`names without a rule: ${display(third)}`);
+        internals.setContentBlockers("##.unknown");
+        println(`with a rule: ${display(third)}`);
+        println(`without its rule: ${display(first)}`);
+        println(`a new element: ${display(add("unknown", "x"))}`);
+
+        internals.setContentBlockers("");
+    });
+</script>

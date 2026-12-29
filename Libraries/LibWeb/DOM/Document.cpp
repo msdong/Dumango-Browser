@@ -1590,28 +1590,29 @@ bool Document::content_blocker_style_sheet_may_need_refresh_for_class_or_id(Utf1
     if (is_decoded_svg() || !m_content_blocker_style_sheet.has_value())
         return false;
 
-    // OPTIMIZATION: Most tokens have been checked already, which is cheaper to tell than whether content blocking is
-    //               enabled, so the policy is asked only once a token turns out to be new.
-    auto is_new_token = [](Utf16FlyString const& token, HashTable<Utf16FlyString> const& checked_tokens) {
-        return !token.is_empty() && !checked_tokens.contains(token);
-    };
-    auto has_new_token = (id && is_new_token(*id, m_content_blocker_style_sheet_checked_ids))
-        || any_of(class_names, [&](auto const& class_name) { return is_new_token(class_name, m_content_blocker_style_sheet_checked_classes); });
-    if (!has_new_token || !content_blocking_enabled())
-        return false;
-
+    // OPTIMIZATION: Most tokens have been checked already, or are named by no rule, which is cheaper to tell than whether
+    //               content blocking is enabled, so the policy is asked only once a token may matter.
     Vector<Utf16FlyString> classes_to_check;
     Vector<Utf16FlyString> ids_to_check;
-    auto append_new_token = [](Utf16FlyString const& token, HashTable<Utf16FlyString>& checked_tokens, Vector<Utf16FlyString>& tokens_to_check) {
-        if (!token.is_empty() && checked_tokens.set(token) == AK::HashSetResult::InsertedNewEntry)
-            tokens_to_check.append(token);
-    };
+    if (id && !id->is_empty() && !m_content_blocker_style_sheet_checked_ids.contains(*id))
+        ids_to_check.append(*id);
+    for (auto const& class_name : class_names) {
+        if (!class_name.is_empty() && !m_content_blocker_style_sheet_checked_classes.contains(class_name))
+            classes_to_check.append(class_name);
+    }
+    if (classes_to_check.is_empty() && ids_to_check.is_empty())
+        return false;
 
-    if (id)
-        append_new_token(*id, m_content_blocker_style_sheet_checked_ids, ids_to_check);
+    auto rules_may_name_tokens = ContentBlocker::the().may_have_generic_cosmetic_selectors(classes_to_check, ids_to_check);
+    if (rules_may_name_tokens && !content_blocking_enabled())
+        return false;
 
-    for (auto const& class_name : class_names)
-        append_new_token(class_name, m_content_blocker_style_sheet_checked_classes, classes_to_check);
+    for (auto const& id_to_check : ids_to_check)
+        m_content_blocker_style_sheet_checked_ids.set(id_to_check);
+    for (auto const& class_to_check : classes_to_check)
+        m_content_blocker_style_sheet_checked_classes.set(class_to_check);
+    if (!rules_may_name_tokens)
+        return false;
 
     return ContentBlocker::the().has_generic_cosmetic_selectors_for_url(fallback_base_url(), classes_to_check, ids_to_check);
 }
@@ -6626,18 +6627,11 @@ Vector<GC::Root<HTML::Navigable>> Document::descendant_navigables()
 
     // 2. Let navigableContainers be a list of all shadow-including descendants of document that are navigable containers, in shadow-including tree order.
     // 3. For each navigableContainer of navigableContainers:
-    for_each_shadow_including_descendant([&](DOM::Node& node) {
-        if (is<HTML::NavigableContainer>(node)) {
-            auto& navigable_container = static_cast<HTML::NavigableContainer&>(node);
-            // 1. If navigableContainer's content navigable is null, then continue.
-            if (!navigable_container.content_navigable())
-                return TraversalDecision::Continue;
-
-            // 2. Extend navigables with navigableContainer's content navigable's active document's inclusive descendant navigables.
-            navigables.extend(navigable_container.content_navigable()->active_document_inclusive_descendant_navigables());
-        }
-        return TraversalDecision::Continue;
-    });
+    //     1. If navigableContainer's content navigable is null, then continue.
+    for (auto const& navigable_container : HTML::NavigableContainer::with_content_navigable_in(*this)) {
+        // 2. Extend navigables with navigableContainer's content navigable's active document's inclusive descendant navigables.
+        navigables.extend(navigable_container->content_navigable()->active_document_inclusive_descendant_navigables());
+    }
 
     // 4. Return navigables.
     return navigables;
@@ -6818,6 +6812,28 @@ void Document::run_unloading_cleanup_steps()
 
 static constexpr auto layout_tree_teardown_delay = AK::Duration::from_seconds(3);
 
+void Document::tear_down_layout_tree_after_page_load()
+{
+    if (!m_layout_tree_teardown_timer) {
+        m_layout_tree_teardown_timer = Platform::Timer::create_single_shot(heap(), layout_tree_teardown_delay,
+            GC::create_function(heap(), GC::captures(*this), [](Document& document) { document.tear_down_layout_tree(); }));
+    }
+    m_layout_tree_teardown_timer->start(layout_tree_teardown_delay);
+}
+
+bool Document::is_layout_tree_teardown_pending() const
+{
+    return m_layout_tree_teardown_timer && m_layout_tree_teardown_timer->is_active();
+}
+
+void Document::finish_pending_layout_tree_teardown()
+{
+    if (!is_layout_tree_teardown_pending())
+        return;
+    m_layout_tree_teardown_timer->stop();
+    tear_down_layout_tree();
+}
+
 // https://html.spec.whatwg.org/multipage/document-lifecycle.html#destroy-a-document
 void Document::destroy()
 {
@@ -6864,13 +6880,10 @@ void Document::destroy()
     // OPTIMIZATION: The page that replaces this one waits for its unload to end, and taking down a large tree takes as
     //               long as parsing much of a page. It goes a little later, or with the document if that is collected
     //               first.
-    if (page_becomes_garbage) {
-        m_layout_tree_teardown_timer = Platform::Timer::create_single_shot(heap(), layout_tree_teardown_delay,
-            GC::create_function(heap(), GC::captures(*this), [](Document& document) { document.tear_down_layout_tree(); }));
-        m_layout_tree_teardown_timer->start(layout_tree_teardown_delay);
-    } else {
+    if (page_becomes_garbage)
+        tear_down_layout_tree_after_page_load();
+    else
         tear_down_layout_tree();
-    }
 
     // 5. Remove any tasks whose document is document from any task queue (without running those tasks).
     HTML::main_thread_event_loop().task_queue().remove_tasks_matching([this](auto& task) {
@@ -6930,6 +6943,13 @@ void Document::destroy()
 
     if (page_becomes_garbage)
         heap().did_abandon_object_graph();
+}
+
+void Document::set_restored_from_back_forward_cache()
+{
+    // NB: The page comes back with a layout of its own, which a teardown still to come must not take from it.
+    finish_pending_layout_tree_teardown();
+    m_restored_from_back_forward_cache = true;
 }
 
 bool Document::is_eligible_for_back_forward_cache() const
@@ -7502,7 +7522,13 @@ void Document::did_stop_being_active_document_in_navigable()
     page().active_media_session_tracker().document_became_inactive(*this);
 
     stop_compositor_animation_timers();
-    tear_down_layout_tree();
+
+    // NB: The page that replaces a top-level document waits for this, so the layout tree of one that was destroyed
+    //     goes later, see destroy(). So does that of one kept to go back to, which has no use for its tree either.
+    if (page().keeps_document_for_back_forward(*this))
+        tear_down_layout_tree_after_page_load();
+    else if (!is_layout_tree_teardown_pending())
+        tear_down_layout_tree();
 
     schedule_html_parser_end_check();
 

@@ -38,6 +38,21 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - During one test run, a worker's process crashed because something still referred to an object of the worker as its
   memory was taken down. The cause is not known yet. The log now names the object and where the reference was made.
 
+### Less work until a page appears
+- On a repeated visit, the first content of bbc.com appears about 11 % sooner (median 455 → 406 ms, sooner in all 15
+  pairs of visits) and the page finishes loading 4 % sooner. Spiegel and Wikipedia stay about the same.
+- The layout of the page before is taken down after the new one has loaded, also when the page is kept for the back
+  button, and tidying up memory waits for the new page as well.
+- Leaving a page no longer looks through all of its elements for frames, several times over.
+- A script that inserts style rules one by one no longer has all rules of the style sheet looked at again for each one.
+  That now also holds for rules inside `@media` and `@supports`.
+- The content blocker remembers which class names and ids none of its rules mentions, instead of looking them up again on
+  every page.
+
+### Element hiding works on pages with malformed names
+- A single class name or id with a broken character could keep the content blocker from hiding ads by class or id
+  anywhere near it. It now skips just that name.
+
 ## 2026.49.16 – 2026-12-28
 
 ### Pages show up sooner, above all on a second visit

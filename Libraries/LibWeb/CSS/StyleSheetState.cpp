@@ -278,16 +278,24 @@ Optional<RustRule> StyleSheetState::parse_rule(Utf16View rule) const
 
 void StyleSheetState::rule_inserted(RustRule const& rule)
 {
-    recalculate_rule_caches();
+    // OPTIMIZATION: CSS-in-JS libraries insert rule after rule, so nothing here may look at the rules the sheet already
+    //               had unless the new one can change what they mean.
+    auto rule_type = rule.type();
+    if (rule_type != CSSRule::Type::Import && rule_type != CSSRule::Type::Namespace && m_imports.is_empty())
+        m_rule_cache = nullptr;
+    else
+        recalculate_rule_caches();
     record_style_rule_inserted(rule, *this);
 
     // OPTIMIZATION: A style rule or a keyframes rule arriving in a style element's own sheet changes only which
-    //               rules the scope holds, so dropping the rule cache is enough. Anything else can change what
-    //               the sheet as a whole contributes, which is what invalidate_owners() re-reads.
+    //               rules the scope holds, so dropping the rule cache is enough, and an @media or @supports rule only
+    //               has its own media queries to evaluate. Anything else can change what the sheet as a whole
+    //               contributes, which is what invalidate_owners() re-reads.
     auto style_element_sheet = !constructed() && owner_node() && owner_node()->is_html_style_element();
-    auto rule_type = rule.type();
-    if (style_element_sheet && (rule_type == CSSRule::Type::Keyframes || rule_type == CSSRule::Type::Style))
-        invalidate_rule_cache_for_style_sheet_owners(*this);
+    auto is_style_or_keyframes = rule_type == CSSRule::Type::Keyframes || rule_type == CSSRule::Type::Style;
+    auto is_media_or_supports = rule_type == CSSRule::Type::Media || rule_type == CSSRule::Type::Supports;
+    if (style_element_sheet && (is_style_or_keyframes || (is_media_or_supports && evaluate_media_queries_of_inserted_rule(rule))))
+        invalidate_rule_cache_after_rule_insertion(*this, rule);
     else
         invalidate_owners();
 
@@ -622,6 +630,21 @@ bool StyleSheetState::evaluate_media_queries(DOM::Document const& document, Pars
             record_stylesheet_rule_conditions(*this, mutable_document);
     }
     return result.any_changed;
+}
+
+bool StyleSheetState::evaluate_media_queries_of_inserted_rule(RustRule const& rule)
+{
+    // NB: A sheet whose own media was never evaluated for its document has yet to be evaluated as a whole.
+    auto document = owning_document();
+    if (!document || m_native_sheet.media_state() == RustStyleSheet::MediaState::Unevaluated)
+        return false;
+    auto state = m_document_media_states.find_if([&](auto const& state) { return state->document.ptr().ptr() == document.ptr(); });
+    if (state == m_document_media_states.end())
+        return false;
+    document->flush_deferred_style_change_event();
+    MediaEnvironmentSnapshot environment { *document };
+    Parser::ValueParserFFI::rust_style_sheet_evaluate_media_queries_of_inserted_rule(m_native_sheet.handle(), rule.identity(), environment.ffi_environment(), (*state)->state);
+    return true;
 }
 
 Optional<Utf16FlyString> StyleSheetState::default_namespace() const

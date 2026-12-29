@@ -33,5 +33,9 @@
 
         internals.setContentBlockingEnabled(false);
         println(`disabled: ${display("blocked-frame")}`);
+
+        // Later tests of the same view rely on blocking being on.
+        internals.setContentBlockers("");
+        internals.setContentBlockingEnabled(true);
     });
 </script>

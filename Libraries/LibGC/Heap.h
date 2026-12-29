@@ -245,6 +245,9 @@ public:
     void did_start_loading_page();
     void did_finish_loading_page();
 
+    // A page that is about to be left for another one, which has yet to arrive. Collecting can wait for it.
+    void did_start_leaving_page();
+
 private:
     friend struct CAPI;
     friend class CellAllocator;

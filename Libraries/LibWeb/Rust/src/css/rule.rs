@@ -594,6 +594,15 @@ impl NativeRuleList {
         self.parsed_source.borrow().as_ref().unwrap().len()
     }
 
+    /// The rule of this list itself that `identity` names and its index, once the CSSOM has materialized the list, as
+    /// it has for every list it changed. Looked for from the end, where libraries that insert rule after rule do so.
+    pub(crate) fn own_rule(&self, identity: u64) -> Option<(usize, Rc<NativeRule>)> {
+        let rules = self.rules.borrow();
+        let rules = rules.as_ref()?;
+        let index = rules.iter().rposition(|rule| rule.identity == identity)?;
+        Some((index, rules[index].clone()))
+    }
+
     pub(crate) fn insert(&self, index: usize, rule: Rc<NativeRule>) {
         rule.set_parent(self.owner.borrow().clone());
         // NB: A rule parsed for a place inside a style rule or `@scope` names it with `&` once

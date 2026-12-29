@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<body>
+<script src="../include.js"></script>
+<script>
+    test(() => {
+        const add = (parent, name, before = null) => {
+            const frame = document.createElement("iframe");
+            frame.name = name;
+            parent.insertBefore(frame, before);
+            return frame;
+        };
+        const names = () => Array.from({ length: window.length }, (_, index) => window[index].name).join(" ");
+
+        const last = add(document.body, "last");
+        const first = add(document.body, "first", document.body.firstChild);
+        const box = document.createElement("div");
+        document.body.insertBefore(box, last);
+        add(box, "middle");
+        println(`frames added out of order: ${names()}`);
+
+        // Frames of shadow trees and of trees outside of the document do not count.
+        add(box.attachShadow({ mode: "open" }), "hidden");
+        const outside = document.createElement("div");
+        add(outside, "outside");
+        println(`with frames elsewhere: ${names()}`);
+
+        document.body.insertBefore(last, first);
+        println(`after a move: ${names()}`);
+        box.remove();
+        println(`after a removal: ${names()}`);
+
+        // A frame inside of a frame belongs to that frame.
+        add(first.contentDocument.body, "inner");
+        println(`with a nested frame: ${names()}, ${window[1].length}`);
+    });
+</script>

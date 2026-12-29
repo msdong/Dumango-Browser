@@ -112,6 +112,27 @@ impl NativeStyleSheet {
         state: &mut NativeMediaEvaluationState,
         publish: &mut impl FnMut(u64, bool),
     ) -> NativeStyleSheetMediaEvaluation {
+        self.evaluate_media_queries_of(None, environment, state, publish)
+    }
+
+    /// Evaluates only the rule `identity` of the sheet itself, which just arrived in it, while the media of the rest
+    /// is known.
+    pub(crate) fn evaluate_media_queries_of_inserted_rule(
+        &self,
+        identity: u64,
+        environment: MediaEnvironment<'_>,
+        state: &mut NativeMediaEvaluationState,
+    ) {
+        self.evaluate_media_queries_of(Some(identity), environment, state, &mut |_, _| {});
+    }
+
+    fn evaluate_media_queries_of(
+        &self,
+        inserted_rule: Option<u64>,
+        environment: MediaEnvironment<'_>,
+        state: &mut NativeMediaEvaluationState,
+        publish: &mut impl FnMut(u64, bool),
+    ) -> NativeStyleSheetMediaEvaluation {
         fn note_changed(rule: RuleRef<'_>, result: &mut NativeStyleSheetMediaEvaluation) {
             result.style_cache_inputs_changed |= !matches!(
                 rule.rule_type(),
@@ -237,6 +258,22 @@ impl NativeStyleSheet {
                     }
                 }
             }
+        }
+        if let Some(identity) = inserted_rule {
+            // NB: There is no earlier result an arriving rule could differ from.
+            let mut evaluation = Evaluation {
+                environment,
+                previous: NativeMediaEvaluationState::default(),
+                state,
+                result: NativeStyleSheetMediaEvaluation::default(),
+                publish,
+            };
+            if self.media.matches()
+                && let Some((_, rule)) = self.rules.own_rule(identity)
+            {
+                evaluation.rule(self, RuleRef::Materialized(&rule), true, false);
+            }
+            return evaluation.result;
         }
         // Invalidation baselines belong to the evaluating document. Condition publication can
         // temporarily evaluate a shared sheet in another document without changing its baseline.
@@ -531,6 +568,17 @@ pub extern "C" fn rust_style_sheet_evaluate_media_queries(
     });
     write_rule_conditions(host, conditions);
     result
+}
+
+/// Evaluate the media queries of the rule `identity` of the sheet itself, which was just inserted into it.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_style_sheet_evaluate_media_queries_of_inserted_rule(
+    sheet: &NativeStyleSheet,
+    identity: u64,
+    environment: FfiMediaEnvironment<'_>,
+    state: &mut NativeMediaEvaluationState,
+) {
+    sheet.evaluate_media_queries_of_inserted_rule(identity, environment.borrow(), state);
 }
 
 /// Queue inherited condition gates for the document engine.

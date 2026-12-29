@@ -10,6 +10,8 @@
 
 namespace Web::CSS {
 
+class RustRule;
+
 // Drop the rule cache of the scope a sheet was added to or removed from, either via a <style> element or via
 // adoptedStyleSheets. The caller is responsible for updating the sheet's owning_documents_or_shadow_roots and any
 // list-membership before invoking this.
@@ -18,6 +20,9 @@ void invalidate_rule_cache_after_style_sheet_change(DOM::Node& document_or_shado
 // Drop the rule cache of a scope one of its sheets changed in, and the scope's counter styles when the sheet can
 // change them.
 void invalidate_rule_cache_after_style_sheet_change(StyleScope&, StyleSheetState const& sheet);
+
+// The same after `rule`, which is not an @import rule, arrived in `style_sheet`, whose other rules stay as they are.
+void invalidate_rule_cache_after_rule_insertion(StyleSheetState const& style_sheet, RustRule const& rule);
 
 // Drop the rule cache of every scope that owns `style_sheet`, because the rules it contributes to them moved.
 void invalidate_rule_cache_for_style_sheet_owners(StyleSheetState const& style_sheet);

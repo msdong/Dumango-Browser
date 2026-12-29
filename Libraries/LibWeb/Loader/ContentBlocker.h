@@ -10,6 +10,7 @@
 #include <AK/ByteBuffer.h>
 #include <AK/ByteString.h>
 #include <AK/Error.h>
+#include <AK/HashTable.h>
 #include <AK/Noncopyable.h>
 #include <AK/String.h>
 #include <AK/Utf16FlyString.h>
@@ -72,6 +73,8 @@ public:
 
     Utf16String cosmetic_style_sheet_for_url(URL::URL const&) const;
     Utf16String cosmetic_style_sheet_for_url(URL::URL const&, ReadonlySpan<Utf16FlyString> classes, ReadonlySpan<Utf16FlyString> ids) const;
+    // Whether a rule may name one of the classes or ids. If not, no page has generic cosmetic selectors for them.
+    bool may_have_generic_cosmetic_selectors(ReadonlySpan<Utf16FlyString> classes, ReadonlySpan<Utf16FlyString> ids) const;
     bool has_generic_cosmetic_selectors_for_url(URL::URL const&, ReadonlySpan<Utf16FlyString> classes, ReadonlySpan<Utf16FlyString> ids) const;
     // The script a document at the URL runs before its own: the scriptlets of `##+js(...)` rules and the cosmetic rules
     // that CSS cannot express. Empty where there are none.
@@ -93,6 +96,11 @@ private:
     Atomic<void*> m_engine { nullptr };
     // What the engine reads, if it is not its own.
     Core::ImmutableSharedBuffer m_engine_data;
+    // Classes and ids that were looked up in the engine and that none of its generic cosmetic rules names. Only the
+    // main thread, which looks them up for its documents, may touch these.
+    static constexpr size_t max_remembered_tokens = 8192;
+    mutable HashTable<Utf16FlyString> m_classes_named_by_no_rule;
+    mutable HashTable<Utf16FlyString> m_ids_named_by_no_rule;
 
     ErrorOr<void> set_rules(ReadonlyBytes, Core::ImmutableSharedBuffer);
 };

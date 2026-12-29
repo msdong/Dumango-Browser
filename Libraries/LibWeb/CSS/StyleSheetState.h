@@ -108,6 +108,8 @@ public:
     // Returns whether the match state of any media queries changed after evaluation.
     bool evaluate_media_queries(DOM::Document const&);
     bool evaluate_media_queries(DOM::Document const&, Parser::ValueParserFFI::NativeStyleSheetMediaEvaluation&);
+    // Evaluates only `rule`, which just arrived in this sheet. Returns false if the whole sheet has to be evaluated.
+    bool evaluate_media_queries_of_inserted_rule(RustRule const& rule);
     void reload_fonts_after_media_query_change();
     void synchronize_fonts_after_rule_change();
     void synchronize_fonts_after_rule_insertion(RustRule const&);

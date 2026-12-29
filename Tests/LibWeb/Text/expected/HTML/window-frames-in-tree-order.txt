@@ -1,0 +1,5 @@
+frames added out of order: first middle last
+with frames elsewhere: first middle last
+after a move: last first middle
+after a removal: last first
+with a nested frame: last first, 1

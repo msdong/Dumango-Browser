@@ -77,6 +77,18 @@ pub(crate) fn successor(sheet: &NativeStyleSheet, identity: u64, mut published: 
     }
     let mut found = false;
     let mut successor = 0;
+    // OPTIMIZATION: Of a rule of the sheet itself, only the rules after it are looked at.
+    if let Some((index, _)) = sheet.rules().own_rule(identity) {
+        found = true;
+        for rule in &sheet.rules().materialized_rules()[index + 1..] {
+            if let ControlFlow::Break(identity) =
+                walk(RuleRef::Materialized(rule), sheet, identity, &mut found, &mut published)
+            {
+                return identity;
+            }
+        }
+        return 0;
+    }
     let _ = sheet.rules().visit_rules(&mut |rule| {
         walk(rule, sheet, identity, &mut found, &mut published).map_break(|identity| successor = identity)
     });
