@@ -12,6 +12,8 @@
 #include <AK/Random.h>
 #include <AK/ScopeGuard.h>
 #include <AK/StringBuilder.h>
+#include <AK/Utf8View.h>
+#include <AK/Vector.h>
 #include <LibCrypto/Authentication/HMAC.h>
 #include <LibCrypto/Cipher/AESCBC.h>
 #include <LibCrypto/Cipher/AESGCM.h>
@@ -352,17 +354,47 @@ ErrorOr<Vector<ImportedLogin>, PasswordExportError> decrypt_bitwarden_export(Rea
     return logins;
 }
 
+// Whether a spreadsheet passes over the character, or shows nothing for it, in front of a formula.
+static bool is_blank_in_a_spreadsheet(u32 code_point)
+{
+    return code_point <= 0x20 || (code_point >= 0x7f && code_point <= 0xa0) || code_point == 0xad || code_point == 0x1680 || code_point == 0x180e
+        || (code_point >= 0x2000 && code_point <= 0x200f) || (code_point >= 0x2028 && code_point <= 0x202f) || (code_point >= 0x205f && code_point <= 0x206f)
+        || code_point == 0x3000 || code_point == 0xfeff;
+}
+
+static bool starts_a_formula(ReadonlySpan<u32> cell, bool may_start_with_quotes)
+{
+    for (auto code_point : cell) {
+        if (is_blank_in_a_spreadsheet(code_point) || (may_start_with_quotes && code_point == '"'))
+            continue;
+        // NB: Spreadsheets for East Asian languages take the full-width forms for the same characters.
+        return first_is_one_of(code_point, U'=', U'+', U'-', U'@', U'\uff1d', U'\uff0b', U'\uff0d', U'\uff20');
+    }
+    return false;
+}
+
+// A field that a spreadsheet would take for a formula gets an apostrophe first, so that opening the file runs nothing.
+// Where the semicolon separates lists, as in German, spreadsheets split the file there instead of at the commas, and no
+// longer see the quotes around the field. What follows a separator inside a field is then a cell of its own.
 static void append_csv_field(StringBuilder& builder, StringView field)
 {
-    // NB: A field that a spreadsheet would take for a formula gets a quote first, so that opening the file runs nothing.
-    auto needs_guard = !field.is_empty() && first_is_one_of(field[0], '=', '+', '-', '@', '\t', '\r');
+    Vector<u32> code_points;
+    for (auto code_point : Utf8View { field })
+        code_points.append(code_point);
+
     builder.append('"');
-    if (needs_guard)
-        builder.append('\'');
-    for (auto c : field) {
-        if (c == '"')
+    for (size_t i = 0; i < code_points.size(); ++i) {
+        auto code_point = code_points[i];
+        bool needs_guard = false;
+        if (i == 0)
+            needs_guard = first_is_one_of(code_point, U'\t', U'\r', U'\n') || starts_a_formula(code_points, false);
+        else if (first_is_one_of(code_points[i - 1], U';', U'\t', U'\r', U'\n'))
+            needs_guard = starts_a_formula(code_points.span().slice(i), true);
+        if (needs_guard)
+            builder.append('\'');
+        if (code_point == '"')
             builder.append('"');
-        builder.append(c);
+        builder.append_code_point(code_point);
     }
     builder.append('"');
 }

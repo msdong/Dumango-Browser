@@ -122,3 +122,38 @@ TEST_CASE(a_csv_export_cannot_run_formulas)
     auto csv = WebView::password_export_csv(logins);
     EXPECT_EQ(StringView { csv.bytes() }, "name,url,username,password\r\n\"bank.example\",\"https://bank.example\",\"anna\",\"'=HYPERLINK(\"\"x\"\")\"\r\n"sv);
 }
+
+static ByteString exported_password_field(String password)
+{
+    Vector<WebView::ImportedLogin> logins { { "https://bank.example"_string, "anna"_string, move(password) } };
+    auto csv = WebView::password_export_csv(logins);
+    auto text = StringView { csv.bytes() };
+    auto before = "name,url,username,password\r\n\"bank.example\",\"https://bank.example\",\"anna\","sv;
+    VERIFY(text.starts_with(before) && text.ends_with("\r\n"sv));
+    return text.substring_view(before.length(), text.length() - before.length() - 2);
+}
+
+TEST_CASE(a_csv_export_guards_formulas_behind_blanks)
+{
+    EXPECT_EQ(exported_password_field(" =1+1"_string), "\"' =1+1\""sv);
+    EXPECT_EQ(exported_password_field("\n=1+1"_string), "\"'\n'=1+1\""sv);
+    EXPECT_EQ(exported_password_field("\u00a0@SUM(1)"_string), "\"'\u00a0@SUM(1)\""sv);
+    EXPECT_EQ(exported_password_field("\ufeff\u200b-1"_string), "\"'\ufeff\u200b-1\""sv);
+    EXPECT_EQ(exported_password_field("\uff1d1+1"_string), "\"'\uff1d1+1\""sv);
+}
+
+TEST_CASE(a_csv_export_guards_formulas_behind_separators)
+{
+    EXPECT_EQ(exported_password_field("x;=cmd|' /C calc'!A0;y"_string), "\"x;'=cmd|' /C calc'!A0;y\""sv);
+    EXPECT_EQ(exported_password_field("x; +1"_string), "\"x;' +1\""sv);
+    EXPECT_EQ(exported_password_field("x;\"=1\""_string), "\"x;'\"\"=1\"\"\""sv);
+    EXPECT_EQ(exported_password_field("x\r\n@A1"_string), "\"x\r'\n'@A1\""sv);
+    EXPECT_EQ(exported_password_field("x\t=1"_string), "\"x\t'=1\""sv);
+}
+
+TEST_CASE(a_csv_export_leaves_other_passwords_as_they_are)
+{
+    EXPECT_EQ(exported_password_field("a=b+c-d@e"_string), "\"a=b+c-d@e\""sv);
+    EXPECT_EQ(exported_password_field("gr\u00fc\u00dfe;1 \U0001f600, \"x\""_string), "\"gr\u00fc\u00dfe;1 \U0001f600, \"\"x\"\"\""sv);
+    EXPECT_EQ(exported_password_field(" abc "_string), "\" abc \""sv);
+}
