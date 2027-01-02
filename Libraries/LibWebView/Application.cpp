@@ -319,6 +319,7 @@ Application::~Application()
         m_cpu_profiler_control_socket.clear();
     }
 
+    m_spare_web_content_process_timer = nullptr;
     m_spare_web_content_process = nullptr;
 
     // NB: The background pages of extensions are views, whose end reaches members declared before the host.
@@ -2129,20 +2130,50 @@ bool Application::tabs_may_share_processes() const
 
 ErrorOr<NonnullRefPtr<WebContentPage>> Application::open_page_for_new_tab(IsPrivate is_private)
 {
-    if (m_spare_web_content_process && !m_spare_web_content_process->is_open())
-        m_spare_web_content_process = nullptr;
-
     RefPtr<WebContentClient> web_content_client;
     if (is_private == IsPrivate::Yes) {
         web_content_client = TRY(create_web_content_client(session_for_new_view(IsPrivate::Yes), allocate_page_id()));
-    } else if (m_spare_web_content_process) {
-        web_content_client = m_spare_web_content_process.release_nonnull();
+    } else if (auto spare = take_spare_web_content_process()) {
+        web_content_client = move(spare);
         launch_spare_web_content_process();
     } else {
         launch_spare_web_content_process();
         web_content_client = TRY(create_web_content_client(default_session(), allocate_page_id()));
     }
     return web_content_client->open_initial_page_for_new_top_level_traversable();
+}
+
+RefPtr<WebContentClient> Application::take_spare_web_content_process()
+{
+    auto spare = move(m_spare_web_content_process);
+    if (!spare || !spare->is_open())
+        return nullptr;
+
+    // A setting the process was launched with may have changed since, and the user expects it to apply from now on.
+    if (m_spare_web_content_process_arguments != web_content_process_arguments(default_session())) {
+        spare->close_server_if_unused();
+        return nullptr;
+    }
+
+    if (auto process = m_process_manager->find_child(spare->child_id()); process.has_value())
+        process->set_title(OptionalNone {});
+    return spare;
+}
+
+RefPtr<WebContentClient> Application::take_spare_web_content_process_for_navigation(IsPrivate is_private)
+{
+    // NB: A process keeps to the session it was launched for, and the spare one belongs to the default session.
+    if (is_private == IsPrivate::Yes)
+        return nullptr;
+
+    auto spare = take_spare_web_content_process();
+
+    // The next one starts up after the page had the time to load, rather than at the same time.
+    static constexpr int delay_in_milliseconds = 1500;
+    if (!m_spare_web_content_process_timer)
+        m_spare_web_content_process_timer = Core::Timer::create_single_shot(AK::Duration::from_milliseconds(delay_in_milliseconds), [this] { launch_spare_web_content_process(); });
+    m_spare_web_content_process_timer->restart();
+    return spare;
 }
 
 ErrorOr<NonnullRefPtr<WebContentClient>> Application::launch_web_content_process_without_page(BrowsingSession& session)
@@ -2165,7 +2196,9 @@ void Application::launch_spare_web_content_process()
 {
     // Spare WebContent processes inherit the active WebDriver endpoint, but they are not part of the
     // session and can race browser shutdown while bootstrapping.
-    if (browser_options().webdriver_browser_endpoint.has_value())
+    // NB: Page load measurements drive the browser through WebDriver and ask for what the user's browser does.
+    static bool const keep_spare_with_webdriver = getenv("DUMANGO_TEST_SPARE_PROCESS_WITH_WEBDRIVER") != nullptr;
+    if (browser_options().webdriver_browser_endpoint.has_value() && !keep_spare_with_webdriver)
         return;
 
     // Disable spare processes when debugging WebContent. Otherwise, it breaks running `gdb attach -p $(pidof WebContent)`.
@@ -2182,13 +2215,17 @@ void Application::launch_spare_web_content_process()
     Core::deferred_invoke([this]() {
         m_has_queued_task_to_launch_spare_web_content_process = false;
 
-        auto web_content_client = create_web_content_client(default_session(), allocate_page_id());
+        auto arguments = web_content_process_arguments(default_session());
+        auto initial_page_id = allocate_page_id();
+        auto web_content_client = create_web_content_client(default_session(), initial_page_id);
         if (web_content_client.is_error()) {
             dbgln("Unable to create spare web content client: {}", web_content_client.error());
             return;
         }
 
         m_spare_web_content_process = web_content_client.release_value();
+        m_spare_web_content_process_arguments = move(arguments);
+        m_spare_web_content_process->async_prepare_while_spare(initial_page_id, reject_cookie_banners());
         if (auto process = m_process_manager->find_child(m_spare_web_content_process->child_id()); process.has_value())
             process->set_title("(spare)"_utf16);
     });

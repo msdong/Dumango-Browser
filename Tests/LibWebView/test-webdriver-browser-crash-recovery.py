@@ -56,7 +56,7 @@ def stop(process):
 
 
 def run_test(webdriver_binary):
-    with tempfile.TemporaryDirectory(prefix="ladybird-browser-crash-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="ladybird-browser-crash-", ignore_cleanup_errors=True) as temporary:
         environment = os.environ.copy()
         environment.pop("LADYBIRD_SOURCE_DIR", None)
         for variable, directory in (

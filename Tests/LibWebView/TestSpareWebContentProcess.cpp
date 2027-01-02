@@ -9,8 +9,10 @@
 #include <AK/LexicalPath.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/System.h>
+#include <LibCore/TCPServer.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibTest/TestCase.h>
+#include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/ProcessManager.h>
@@ -20,6 +22,30 @@
 #include <signal.h>
 
 namespace {
+
+// Answers every connection with a small page.
+class TestPageServer {
+public:
+    TestPageServer()
+        : m_server(MUST(Core::TCPServer::try_create()))
+    {
+        MUST(m_server->listen(IPv4Address { 127, 0, 0, 1 }, 0));
+        m_server->on_ready_to_accept = [this] {
+            auto connection = MUST(m_server->accept());
+            MUST(connection->write_until_depleted("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 20\r\nConnection: close\r\n\r\n<title>Page</title>\n"sv.bytes()));
+            m_connections.append(move(connection));
+        };
+    }
+
+    URL::URL url_on_host(StringView host) const
+    {
+        return URL::Parser::basic_parse(ByteString::formatted("http://{}:{}/", host, *m_server->local_port())).release_value();
+    }
+
+private:
+    NonnullRefPtr<Core::TCPServer> m_server;
+    Vector<NonnullOwnPtr<Core::TCPSocket>> m_connections;
+};
 
 class TestApplication : public Test::HeadlessApplication {
     WEB_VIEW_APPLICATION(TestApplication)
@@ -34,6 +60,8 @@ public:
     {
         return WebView::Application::has_spare_web_content_process();
     }
+
+    void change_setting_of_new_processes() { web_content_options().default_time_zone = "Asia/Tokyo"sv; }
 };
 
 Core::AnonymousBuffer load_theme()
@@ -152,4 +180,56 @@ TEST_CASE(spare_is_not_taken_once_its_connection_closed)
     handle_exit(held_spare_exit.release_value(), held_spare_exit_status);
     process_manager.on_process_exited = move(handle_exit);
     EXPECT(second_tab->page().is_open());
+}
+
+static void load_and_wait(WebView::HeadlessWebView& view, URL::URL const& url)
+{
+    bool finished = false;
+    view.on_load_finish = [&](URL::URL const& finished_url) { finished |= finished_url == url; };
+    view.load_from_browser_ui(url);
+    Core::EventLoop::current().spin_until([&] { return finished; });
+    view.on_load_finish = nullptr;
+}
+
+TEST_CASE(navigation_to_another_site_takes_the_spare)
+{
+    Test::HeadlessTestEnvironment environment { "TestSpareWebContentProcess"sv };
+    auto app = TRY_OR_FAIL(environment.create_application<TestApplication>());
+    TestPageServer server;
+
+    auto tab = WebView::HeadlessWebView::create(load_theme(), { 800, 600 });
+    load_and_wait(*tab, server.url_on_host("localhost"sv));
+    auto spare_pid = wait_for_spare_web_content_process(*app);
+    EXPECT_NE(tab->web_content_pid(), spare_pid);
+
+    load_and_wait(*tab, server.url_on_host("127.0.0.1"sv));
+    EXPECT_EQ(tab->web_content_pid(), spare_pid);
+    EXPECT_EQ(tab->title(), "Page"_utf16);
+
+    // The process goes on without the page it was launched with, and another one takes its place.
+    auto next_spare_pid = wait_for_spare_web_content_process(*app);
+    EXPECT_NE(next_spare_pid, spare_pid);
+    EXPECT(connection_to_web_content_process_is_open(spare_pid));
+    EXPECT(tab->page().is_open());
+
+    // Nothing is left to keep the process once the tab goes elsewhere.
+    load_and_wait(*tab, server.url_on_host("localhost"sv));
+    EXPECT_NE(tab->web_content_pid(), spare_pid);
+    EXPECT(tab->page().is_open());
+}
+
+TEST_CASE(spare_is_not_taken_once_a_setting_it_was_launched_with_changed)
+{
+    Test::HeadlessTestEnvironment environment { "TestSpareWebContentProcess"sv };
+    auto app = TRY_OR_FAIL(environment.create_application<TestApplication>());
+    auto theme = load_theme();
+
+    auto first_tab = WebView::HeadlessWebView::create(theme, { 800, 600 });
+    auto spare_pid = wait_for_spare_web_content_process(*app);
+
+    app->change_setting_of_new_processes();
+
+    auto second_tab = WebView::HeadlessWebView::create(theme, { 800, 600 });
+    EXPECT_NE(second_tab->web_content_pid(), spare_pid);
+    Core::EventLoop::current().spin_until([&] { return !connection_to_web_content_process_is_open(spare_pid); });
 }

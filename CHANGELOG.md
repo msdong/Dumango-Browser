@@ -3,6 +3,20 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Websites: pages open faster
+- A page of another website no longer waits until a process has started for it. One process always stands ready, as it
+  already did for new tabs, and has read the rules for cookie banners by then. A small page is there after about 8 ms
+  instead of 53 ms. Private windows keep starting a process of their own. Each process still shows one website only.
+- Linux: every process starts faster, as the browser's libraries no longer look up each of their own functions by name.
+- On eight large news, reference and developer websites visited again, the first content appears 9 % sooner in total.
+
+### Websites: a tab no longer freezes on a picture that cannot be loaded
+- A page that answers a failed picture by setting a picture that fails as well, as Stack Overflow does, could lock up the
+  tab for good. The page is now told of the failure the way the HTML standard describes, and a picture that failed before
+  is requested anew when the page sets it again. The same holds for pictures in SVG.
+
 ## 2026.49.19 – 2027-01-02
 
 ### Security: a tab's processes stay apart more strictly

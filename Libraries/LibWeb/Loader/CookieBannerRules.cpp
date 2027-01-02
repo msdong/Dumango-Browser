@@ -230,6 +230,12 @@ bool CookieBannerRules::detector_may_match(Detector const& detector, DOM::Docume
     return true;
 }
 
+void CookieBannerRules::prepare(DOM::Document& document)
+{
+    if (load())
+        parse_selectors(document);
+}
+
 Vector<size_t> CookieBannerRules::banners_in(DOM::Document& document, StringView top_level_host, HashTable<size_t> const& skipped)
 {
     if (!load())

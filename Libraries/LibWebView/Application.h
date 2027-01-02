@@ -419,6 +419,9 @@ public:
     };
     // For what may share a process with no page. It ends once nothing keeps it.
     ErrorOr<NonnullRefPtr<WebContentClient>> launch_web_content_process_without_page(BrowsingSession&);
+    // A process that is already up, to host the next document of an existing tab. Null if there is none, and the caller
+    // launches one. The caller discards the process's initial page once the process hosts a page of the tab.
+    RefPtr<WebContentClient> take_spare_web_content_process_for_navigation(IsPrivate);
     ErrorOr<ChildFrameWebContentProcess> launch_child_frame_web_content_process(IsPrivate, Vector<Web::HTML::RemoteNavigableDescriptor> remote_navigables, Web::HTML::CrossProcessId root_navigable_id, Web::HTML::SessionHistoryEntryDescriptor initial_history_entry, Web::HTML::VisibilityState system_visibility_state);
 
     MediaSessionCoordinator& media_session_coordinator() { return m_media_session_coordinator; }
@@ -723,6 +726,7 @@ private:
 
     ErrorOr<void> launch_services();
     void launch_spare_web_content_process();
+    RefPtr<WebContentClient> take_spare_web_content_process();
     enum class CompositorLaunch {
         Now,
         WhenPlatformFeaturesAreCurrent,
@@ -1046,6 +1050,8 @@ private:
     CompositorRecoveryState m_compositor_recovery_state { CompositorRecoveryState::Idle };
 
     RefPtr<WebContentClient> m_spare_web_content_process;
+    Vector<ByteString> m_spare_web_content_process_arguments;
+    RefPtr<Core::Timer> m_spare_web_content_process_timer;
     // Every WebContent client, from its launch until its process exits. A page keeps no hold on its client.
     HashTable<NonnullRefPtr<WebContentClient>> m_web_content_clients;
     bool m_has_queued_task_to_launch_spare_web_content_process { false };

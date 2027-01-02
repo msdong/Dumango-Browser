@@ -25,7 +25,10 @@ class CookieBannerRules {
     AK_MAKE_NONMOVABLE(CookieBannerRules);
 
 public:
-    static CookieBannerRules& the();
+    static WEB_API CookieBannerRules& the();
+
+    // Loads the rules ahead of the first document that is looked at. The document only serves to parse their selectors.
+    WEB_API void prepare(DOM::Document&);
 
     // The banners whose rules may match the document, as far as what must be in it tells. The engine then checks the
     // rest of each rule, such as whether the banner shows.

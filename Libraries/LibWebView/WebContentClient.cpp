@@ -501,6 +501,14 @@ WebContentPage& WebContentClient::open_page_for_new_top_level_traversable(Web::P
     return page;
 }
 
+void WebContentClient::discard_unassigned_initial_page()
+{
+    m_discarded_initial_page_id = m_unassigned_initial_page_id.release_value();
+    m_initial_top_level_history_entry.clear();
+    async_discard_embedded_page(*m_discarded_initial_page_id);
+    forget_compositor_context(Web::compositor_context_id_for_page(*m_discarded_initial_page_id));
+}
+
 // The process never learns of a page no view displays, so it can make no claim for it.
 void WebContentClient::discard_page_of_undisplayed_top_level_traversable(Web::PageId page_id)
 {
@@ -636,7 +644,7 @@ bool WebContentClient::may_act_for_page(Web::PageId page_id) const
 {
     // A page ID the connection was given is not a false claim once the page is gone: the connection can
     // have sent the message while it still had the page, and the handler drops it.
-    return m_pages.contains(page_id) || m_unassigned_initial_page_id == page_id;
+    return m_pages.contains(page_id) || m_unassigned_initial_page_id == page_id || m_discarded_initial_page_id == page_id;
 }
 
 bool WebContentClient::may_act_for_storage_area(Web::StorageAPI::StorageAreaId area_id) const

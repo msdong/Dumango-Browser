@@ -495,6 +495,12 @@ ErrorOr<NonnullRefPtr<WebContentPage>> CanonicalTraversable::obtain_page_to_host
 
     auto current_entry_descriptor = m_session_history.current_entry().descriptor();
 
+    RefPtr<WebContentClient> spare;
+    if (!host) {
+        spare = Application::the().take_spare_web_content_process_for_navigation(view->is_private());
+        host = spare;
+    }
+
     Web::PageId page_id;
     if (host && host->page_id_for_traversable(*this).has_value()) {
         page_id = *host->page_id_for_traversable(*this);
@@ -504,6 +510,8 @@ ErrorOr<NonnullRefPtr<WebContentPage>> CanonicalTraversable::obtain_page_to_host
         host->async_create_embedded_page(page_id, remote_navigable_graph(), id(), current_entry_descriptor, system_visibility_state());
         host->register_embedded_page(page_id, *this);
         represent_group_in(*host);
+        if (spare)
+            spare->discard_unassigned_initial_page();
     } else {
         auto process = TRY(Application::the().launch_child_frame_web_content_process(view->is_private(), remote_navigable_graph(), id(), current_entry_descriptor, system_visibility_state()));
         host = move(process.client);

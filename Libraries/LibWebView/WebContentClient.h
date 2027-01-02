@@ -118,6 +118,8 @@ public:
     }
     WebContentPage& open_initial_page_for_new_top_level_traversable();
     WebContentPage& open_page_for_new_top_level_traversable(Web::PageId, CanonicalTraversable&);
+    // For a process that was launched for a new tab and hosts a page of an existing one instead.
+    void discard_unassigned_initial_page();
     void discard_page_of_undisplayed_top_level_traversable(Web::PageId);
     void close_page_of_closed_tab(Web::PageId page_id);
 
@@ -334,6 +336,8 @@ private:
     HashMap<Web::CompositorContextId, Optional<Web::PageId>> m_compositor_contexts;
     Optional<i32> m_compositor_connection_id;
     Optional<Web::PageId> m_unassigned_initial_page_id;
+    // Messages about the page the process sent before it discarded it can still arrive. No view ever displayed it.
+    Optional<Web::PageId> m_discarded_initial_page_id;
     Web::HTML::CrossProcessId m_root_navigable_id;
     Optional<Web::HTML::SessionHistoryEntryDescriptor> m_initial_top_level_history_entry;
     Web::HTML::CrossProcessId m_initial_top_level_document_id;

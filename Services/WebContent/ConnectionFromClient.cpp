@@ -95,6 +95,7 @@
 #include <LibWeb/Layout/Viewport.h>
 #include <LibWeb/Extensions/NetRequestIndex.h>
 #include <LibWeb/Loader/ContentBlocker.h>
+#include <LibWeb/Loader/CookieBannerRules.h>
 #include <LibWeb/Loader/ElementBlocking.h>
 #include <LibWeb/Loader/LoaderConfig.h>
 #include <LibWeb/Loader/ResourceLoader.h>
@@ -205,6 +206,18 @@ void ConnectionFromClient::set_font_service(IPC::TransportHandle handle, IPC::Fi
 void ConnectionFromClient::initialize(Web::PageId initial_page_id, Vector<Web::HTML::RemoteNavigableDescriptor> remote_navigables, Web::HTML::CrossProcessId root_navigable_id, Web::HTML::CrossProcessIdAllocator cross_process_id_allocator, Web::HTML::SessionHistoryEntryDescriptor initial_history_entry, Web::HTML::CrossProcessId initial_document_id, Web::HTML::VisibilityState system_visibility_state)
 {
     m_page_host->initialize(initial_page_id, move(remote_navigables), root_navigable_id, cross_process_id_allocator, move(initial_history_entry), initial_document_id, system_visibility_state);
+}
+
+// A process waiting to be used does what every website needs of it only once, which would hold up the first one.
+void ConnectionFromClient::prepare_while_spare(Web::PageId initial_page_id, bool reject_cookie_banners)
+{
+    if (!reject_cookie_banners)
+        return;
+    auto page = this->page(initial_page_id);
+    if (!page.has_value() || !page->page().has_local_traversable())
+        return;
+    if (auto document = page->page().local_traversable()->active_document())
+        Web::CookieBannerRules::the().prepare(*document);
 }
 
 void ConnectionFromClient::create_representing_page(Web::PageId page_id, Vector<Web::HTML::RemoteNavigableDescriptor> remote_navigables)
