@@ -1,7 +1,7 @@
-diff --git a/src/base/SkAutoLocaleSetter.h b/src/base/SkAutoLocaleSetter.h
-index 90bcbb32bc..68a0f8a9e3 100644
---- a/src/base/SkAutoLocaleSetter.h
-+++ b/src/base/SkAutoLocaleSetter.h
+diff --git a/src/core/SkAutoLocaleSetter.h b/src/core/SkAutoLocaleSetter.h
+index 4642ca2..e004569 100644
+--- a/src/core/SkAutoLocaleSetter.h
++++ b/src/core/SkAutoLocaleSetter.h
 @@ -27,7 +27,7 @@
  #define HAVE_XLOCALE 0
  #endif
@@ -12,10 +12,10 @@ index 90bcbb32bc..68a0f8a9e3 100644
  #else
  #define HAVE_LOCALE_T 1
 diff --git a/src/ports/SkMemory_malloc.cpp b/src/ports/SkMemory_malloc.cpp
-index d784af53ef..8bb21406dd 100644
+index 5ff64a8..ee37b7e 100644
 --- a/src/ports/SkMemory_malloc.cpp
 +++ b/src/ports/SkMemory_malloc.cpp
-@@ -15,7 +15,7 @@
+@@ -17,7 +17,7 @@
  
  #if defined(SK_BUILD_FOR_MAC) || defined(SK_BUILD_FOR_IOS)
  #include <malloc/malloc.h>
@@ -24,17 +24,8 @@ index d784af53ef..8bb21406dd 100644
  #include <malloc.h>
  #elif defined(SK_BUILD_FOR_WIN)
  #include <malloc.h>
-@@ -126,7 +126,7 @@ size_t sk_malloc_size(void* addr, size_t size) {
-     #elif defined(SK_BUILD_FOR_ANDROID) && __ANDROID_API__ >= 17
-         completeSize = malloc_usable_size(addr);
-         SkASSERT(completeSize >= size);
--    #elif defined(SK_BUILD_FOR_UNIX)
-+    #elif defined(SK_BUILD_FOR_UNIX) && !defined(__OpenBSD__) && !defined(__NetBSD__)
-         completeSize = malloc_usable_size(addr);
-         SkASSERT(completeSize >= size);
-     #elif defined(SK_BUILD_FOR_WIN)
 diff --git a/src/ports/SkOSFile_posix.cpp b/src/ports/SkOSFile_posix.cpp
-index 1be1330790..8af0a6d6a7 100644
+index ecb3ae7..73c46f5 100644
 --- a/src/ports/SkOSFile_posix.cpp
 +++ b/src/ports/SkOSFile_posix.cpp
 @@ -25,7 +25,7 @@

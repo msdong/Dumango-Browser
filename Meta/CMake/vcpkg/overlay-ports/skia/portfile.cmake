@@ -3,8 +3,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/skia-functions.cmake")
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO google/skia
-    REF e7c90ecca9444fe09598f1630ab7cee2c0ee027a
-    SHA512 f52286fcac1d1b2b45046d7df72cee384b664f0b512c4b4a76bca743747f2113fef6991059b4e71ad804d0209103003ba0f01aa90afac786de20a52e8484018d
+    REF 5b1c66db7b6da3bf4aae3fcbc4dd18cd18b6614e
+    SHA512 bf27b07616d75b9de012961a09cc40ee2a31cb83b3986bc9ac75350e1e6b3489d52c22528948eec07ab7e5549c21fce32ba24671af36fd58494d15b20772fd21
     PATCHES
         001-bentleyottmann-build.patch
         002-graphite.patch
@@ -42,7 +42,7 @@ declare_external_from_git(dng_sdk
 )
 declare_external_from_git(jinja2
     URL "https://chromium.googlesource.com/chromium/src/third_party/jinja2"
-    REF "c3027d884967773057bf74b957e3fea87e5df4d7"
+    REF "fde3c16799bd5937e4f15aedc9037c89f96236b9"
     LICENSE_FILE LICENSE.rst
 )
 declare_external_from_git(markupsafe
@@ -52,7 +52,7 @@ declare_external_from_git(markupsafe
 )
 declare_external_from_git(partition_alloc
     URL "https://chromium.googlesource.com/chromium/src/base/allocator/partition_allocator.git"
-    REF "b8c0688f577c1bbce6c2c1ce4753cd685ca0f634"
+    REF "03cc513177b4340bee3dbfd46f6dd5fdded43b79"
     LICENSE_FILE LICENSE
 )
 declare_external_from_git(piex
@@ -67,12 +67,12 @@ declare_external_from_git(spirv-cross
 )
 declare_external_from_git(spirv-headers
     URL "https://github.com/KhronosGroup/SPIRV-Headers.git"
-    REF "6dd7ba990830f7c15ac1345ff3b43ef6ffdad216"
+    REF "6efe5ae6b7c6ad29da3f2cc3f164b9c3d72b78b1"
     LICENSE_FILE LICENSE
 )
 declare_external_from_git(spirv-tools
     URL "https://github.com/KhronosGroup/SPIRV-Tools.git"
-    REF "2d14d2e76aa7de72404b17078eda15c20a6a0389"
+    REF "b570f00a782a7bf4006964e8284dd8c10c4c549b"
     LICENSE_FILE LICENSE
 )
 declare_external_from_git(wuffs

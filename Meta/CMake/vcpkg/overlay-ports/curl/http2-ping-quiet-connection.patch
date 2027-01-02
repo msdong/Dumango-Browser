@@ -1,8 +1,10 @@
 Check whether a quiet HTTP/2 connection still lives before a new request waits on it.
 
+diff --git a/lib/http2.c b/lib/http2.c
+index d65fd9e..04c6499 100644
 --- a/lib/http2.c
 +++ b/lib/http2.c
-@@ -85,6 +85,16 @@
+@@ -86,6 +86,16 @@
  #define HTTP2_HUGE_WINDOW_SIZE (100 * H2_STREAM_WINDOW_SIZE_MAX)
  
  #define H2_SETTINGS_IV_LEN 3
@@ -19,7 +21,7 @@ Check whether a quiet HTTP/2 connection still lives before a new request waits o
  #define H2_BINSETTINGS_LEN 80
  
  struct cf_h2_ctx {
-@@ -104,7 +114,10 @@
+@@ -105,7 +115,10 @@ struct cf_h2_ctx {
    uint32_t goaway_error;        /* goaway error code from server */
    int32_t remote_max_sid;       /* max id processed by server */
    int32_t local_max_sid;        /* max id processed by us */
@@ -30,7 +32,7 @@ Check whether a quiet HTTP/2 connection still lives before a new request waits o
    BIT(via_h1_upgrade);
    BIT(conn_closed);
    BIT(rcvd_goaway);
-@@ -183,6 +196,7 @@
+@@ -184,6 +197,7 @@ static void cf_h2_ctx_init(struct cf_h2_ctx *ctx, bool via_h1_upgrade)
    Curl_u32_ptrset_init(&ctx->streams, h2_stream_hash_free);
    ctx->remote_max_sid = INT32_MAX;
    ctx->via_h1_upgrade = via_h1_upgrade;
@@ -38,7 +40,7 @@ Check whether a quiet HTTP/2 connection still lives before a new request waits o
    ctx->initialized = TRUE;
  }
  
-@@ -1938,6 +1952,9 @@
+@@ -1962,6 +1976,9 @@ static CURLcode h2_progress_ingress(struct Curl_cfilter *cf,
      }
      else {
        CURL_TRC_CF(data, cf, "[0] ingress: read %zu bytes", nread);
@@ -48,8 +50,8 @@ Check whether a quiet HTTP/2 connection still lives before a new request waits o
        data_max_bytes = (data_max_bytes > nread) ? (data_max_bytes - nread) : 0;
      }
  
-@@ -1954,6 +1971,18 @@
-     connclose(cf->conn);
+@@ -1985,6 +2002,18 @@ static CURLcode h2_progress_ingress(struct Curl_cfilter *cf,
+     connclose(CF_CONN(cf));
    }
  
 +  /* Only after reading all input there is, so that an answer that has
@@ -60,14 +62,14 @@ Check whether a quiet HTTP/2 connection still lives before a new request waits o
 +          "within %d ms, it is considered dead", H2_IDLE_PING_MS,
 +          H2_PING_TIMEOUT_MS);
 +    ctx->conn_closed = TRUE;
-+    connclose(cf->conn);
++    connclose(CF_CONN(cf));
 +    return CURLE_HTTP2;
 +  }
 +
    CURL_TRC_CF(data, cf, "[0] ingress: done");
    return CURLE_OK;
  }
-@@ -2079,6 +2108,30 @@
+@@ -2116,6 +2145,30 @@ static CURLcode cf_h2_body_send(struct Curl_cfilter *cf,
    return CURLE_OK;
  }
  
@@ -84,7 +86,7 @@ Check whether a quiet HTTP/2 connection still lives before a new request waits o
 +  if(!ctx->ping_pending) {
 +    if(curlx_timediff_ms(now, ctx->last_recv) < H2_IDLE_PING_MS)
 +      return;
-+    if(nghttp2_submit_ping(ctx->h2, 0, ZERO_NULL))
++    if(Curl_ngh2_submit_ping(&ctx->ngh2, 0, ZERO_NULL))
 +      return;
 +    CURL_TRC_CF(data, cf, "[0] connection quiet, sending PING");
 +    ctx->ping_pending = TRUE;
@@ -98,7 +100,7 @@ Check whether a quiet HTTP/2 connection still lives before a new request waits o
  static CURLcode h2_submit(struct h2_stream_ctx **pstream,
                            struct Curl_cfilter *cf, struct Curl_easy *data,
                            const uint8_t *buf, size_t len,
-@@ -2165,6 +2218,8 @@
+@@ -2202,6 +2255,8 @@ static CURLcode h2_submit(struct h2_stream_ctx **pstream,
      goto out;
    }
  

@@ -606,9 +606,8 @@ TEST_CASE(exception_does_not_lift_certificate_transparency_for_other_certificate
     ScopeGuard forget_log_list = [] { RequestServer::set_certificate_transparency_log_list({}); };
     EXPECT_EQ(fetch(server, false, hostname, unpublished.authority).code, CURLE_PEER_FAILED_VERIFICATION);
 
-    // NB: OpenSSL ends the handshake itself here, as an exception for the host makes it verify the peer.
     RequestServer::add_certificate_exception(hostname, server.port(), fingerprint_of(self_signed_a_certificate));
-    EXPECT_EQ(fetch(server, false, hostname, unpublished.authority).code, CURLE_SSL_CONNECT_ERROR);
+    EXPECT_EQ(fetch(server, false, hostname, unpublished.authority).code, CURLE_PEER_FAILED_VERIFICATION);
 
     RequestServer::add_certificate_exception(hostname, server.port(), fingerprint_of(unpublished.certificate));
     EXPECT_EQ(fetch(server, false, hostname, unpublished.authority).code, CURLE_OK);

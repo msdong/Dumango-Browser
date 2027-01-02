@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<link rel="match" href="../expected/text-of-size-zero-paints-nothing-ref.html" />
+<style>
+    p {
+        height: 20px;
+        margin: 10px;
+    }
+</style>
+<p style="font-size: 0">Text</p>
+<p style="font-size: 0; font-family: monospace">Text</p>
+<p style="font-size-adjust: 0">Text</p>
+<canvas id="canvas" width="100" height="50"></canvas>
+<script>
+    const context = canvas.getContext("2d");
+    context.font = "0px serif";
+    context.fillText("Text", 10, 30);
+</script>

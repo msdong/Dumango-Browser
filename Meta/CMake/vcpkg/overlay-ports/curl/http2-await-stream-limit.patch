@@ -1,33 +1,29 @@
 diff --git a/lib/cfilters.c b/lib/cfilters.c
-index 3e28f89..55d73c2 100644
+index 4cc5c6d..f081de4 100644
 --- a/lib/cfilters.c
 +++ b/lib/cfilters.c
-@@ -975,6 +975,20 @@ size_t Curl_conn_get_max_concurrent(struct Curl_easy *data,
+@@ -1012,6 +1012,16 @@ size_t Curl_conn_get_max_concurrent(struct Curl_easy *data,
    return (result || n < 0) ? 1 : (size_t)n;
  }
  
 +bool Curl_conn_awaits_limits(struct Curl_easy *data,
-+                             struct connectdata *conn,
-+                             int8_t sockindex)
++                             struct connectdata *conn)
 +{
-+  struct Curl_cfilter *cf;
++  struct Curl_cfilter *cf = conn->chain.cf;
 +  int awaits = FALSE;
 +
-+  if(!CONN_SOCK_IDX_VALID(sockindex))
-+    return FALSE;
-+  cf = conn->cfilter[sockindex];
 +  return cf && !cf->cft->query(cf, data, CF_QUERY_AWAITS_LIMITS,
 +                               &awaits, NULL) && awaits;
 +}
 +
  int Curl_conn_get_stream_error(struct Curl_easy *data,
-                                struct connectdata *conn,
-                                int8_t sockindex)
+                                struct connectdata *conn)
+ {
 diff --git a/lib/cfilters.h b/lib/cfilters.h
-index e9e3431..78772fe 100644
+index 4a4bad2..f105c70 100644
 --- a/lib/cfilters.h
 +++ b/lib/cfilters.h
-@@ -181,6 +181,8 @@ typedef CURLcode Curl_cft_cntrl(struct Curl_cfilter *cf,
+@@ -180,6 +180,8 @@ typedef CURLcode Curl_cft_cntrl(struct Curl_cfilter *cf,
  #define CF_QUERY_TRANSPORT         14  /* TRNSPRT_*  - * */
  #define CF_QUERY_ALPN_NEGOTIATED   15  /* -          const char * */
  #define CF_QUERY_REALLY_CONNECTED  16  /* TRUE/FALSE - */
@@ -36,26 +32,25 @@ index e9e3431..78772fe 100644
  
  /**
   * Query the cfilter for properties. Filters ignorant of a query will
-@@ -588,6 +590,14 @@ size_t Curl_conn_get_max_concurrent(struct Curl_easy *data,
-                                     struct connectdata *conn,
-                                     int8_t sockindex);
+@@ -588,6 +590,13 @@ void Curl_conn_get_current_host(struct Curl_easy *data,
+ size_t Curl_conn_get_max_concurrent(struct Curl_easy *data,
+                                     struct connectdata *conn);
  
 +/**
 + * TRUE while the peer has yet to announce how many parallel transfers it
-+ * allows on the connection at `sockindex`.
++ * allows on the connection.
 + */
 +bool Curl_conn_awaits_limits(struct Curl_easy *data,
-+                             struct connectdata *conn,
-+                             int8_t sockindex);
++                             struct connectdata *conn);
 +
  /**
   * Get the underlying error code for a transfer stream or 0 if not known.
   */
 diff --git a/lib/http2.c b/lib/http2.c
-index 83682b4..adbd26c 100644
+index 04c6499..8d934bf 100644
 --- a/lib/http2.c
 +++ b/lib/http2.c
-@@ -118,6 +118,7 @@ struct cf_h2_ctx {
+@@ -119,6 +119,7 @@ struct cf_h2_ctx {
    struct curltime ping_sent;    /* when the PING for a quiet connection left */
    BIT(initialized);
    BIT(ping_pending);            /* waiting for any input after that PING */
@@ -63,7 +58,7 @@ index 83682b4..adbd26c 100644
    BIT(via_h1_upgrade);
    BIT(conn_closed);
    BIT(rcvd_goaway);
-@@ -126,6 +127,9 @@ struct cf_h2_ctx {
+@@ -127,6 +128,9 @@ struct cf_h2_ctx {
    BIT(nw_out_blocked);
  };
  
@@ -73,16 +68,16 @@ index 83682b4..adbd26c 100644
  /* How to access `call_data` from a cf_h2 filter */
  #undef CF_CTX_CALL_DATA
  #define CF_CTX_CALL_DATA(cf) ((struct cf_h2_ctx *)(cf)->ctx)->call_data
-@@ -1233,6 +1237,8 @@ static int on_frame_recv(nghttp2_session *session, const nghttp2_frame *frame,
+@@ -1245,6 +1249,8 @@ static int on_frame_recv(nghttp2_session *session, const nghttp2_frame *frame,
      case NGHTTP2_SETTINGS: {
        if(!(frame->hd.flags & NGHTTP2_FLAG_ACK)) {
          uint32_t max_conn = ctx->max_concurrent_streams;
 +        bool first_settings = !ctx->rcvd_settings;
 +        ctx->rcvd_settings = TRUE;
-         ctx->max_concurrent_streams = nghttp2_session_get_remote_settings(
-           session, NGHTTP2_SETTINGS_MAX_CONCURRENT_STREAMS);
-         ctx->enable_push = nghttp2_session_get_remote_settings(
-@@ -1241,8 +1247,10 @@ static int on_frame_recv(nghttp2_session *session, const nghttp2_frame *frame,
+         ctx->max_concurrent_streams =
+           Curl_ngh2_session_get_remote_settings(
+             &ctx->ngh2, NGHTTP2_SETTINGS_MAX_CONCURRENT_STREAMS);
+@@ -1254,8 +1260,10 @@ static int on_frame_recv(nghttp2_session *session, const nghttp2_frame *frame,
                      ctx->max_concurrent_streams);
          CURL_TRC_CF(data, cf, "[0] ENABLE_PUSH: %s",
                      ctx->enable_push ? "TRUE" : "false");
@@ -95,7 +90,7 @@ index 83682b4..adbd26c 100644
            CURL_TRC_CF(data, cf, "[0] notify MAX_CONCURRENT_STREAMS: %u",
                        ctx->max_concurrent_streams);
            Curl_multi_connchanged(data->multi);
-@@ -2804,10 +2812,18 @@ static CURLcode cf_h2_query(struct Curl_cfilter *cf,
+@@ -2844,10 +2852,19 @@ static CURLcode cf_h2_query(struct Curl_cfilter *cf,
      }
      else {
        effective_max = ctx->max_concurrent_streams;
@@ -108,24 +103,25 @@ index 83682b4..adbd26c 100644
      CF_DATA_RESTORE(cf, save);
      return CURLE_OK;
 +  case CF_QUERY_AWAITS_LIMITS:
-+    *pres1 = ctx->h2 && !ctx->rcvd_settings && !ctx->via_h1_upgrade &&
-+      nghttp2_session_check_request_allowed(ctx->h2);
++    *pres1 = Curl_ngh2_valid(&ctx->ngh2) && !ctx->rcvd_settings &&
++      !ctx->via_h1_upgrade &&
++      Curl_ngh2_session_check_request_allowed(&ctx->ngh2);
 +    return CURLE_OK;
    case CF_QUERY_STREAM_ERROR: {
      struct h2_stream_ctx *stream = H2_STREAM_CTX(ctx, data);
      *pres1 = stream ? (int)stream->error : 0;
 diff --git a/lib/url.c b/lib/url.c
-index b189d52..779decf 100644
+index 699bd5c..e9ce366 100644
 --- a/lib/url.c
 +++ b/lib/url.c
-@@ -712,6 +712,11 @@ static bool url_match_multiplex_limits(struct connectdata *conn,
+@@ -738,6 +738,11 @@ static bool url_match_multiplex_limits(struct connectdata *conn,
        infof(m->data, "connection #%" FMT_OFF_T "reached "
              "MAX_CONCURRENT_STREAMS(%u), skip",
              conn->connection_id, conn->attached_xfers);
 +      /* The server may well allow more once its SETTINGS arrive. Unless
 +       * another connection has room, wait for them. */
 +      if(m->data->set.pipewait &&
-+         Curl_conn_awaits_limits(m->data, conn, FIRSTSOCKET))
++         Curl_conn_awaits_limits(m->data, conn))
 +        m->wait_pipe = TRUE;
        return FALSE;
      }

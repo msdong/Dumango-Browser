@@ -327,7 +327,7 @@
   "overrides": [
     {
       "name": "angle",
-      "version": "chromium_7258#2"
+      "version": "chromium_8154#0"
     },
     {
       "name": "brotli",
@@ -339,7 +339,7 @@
     },
     {
       "name": "curl",
-      "version": "8.23.0#2"
+      "version": "8.24.0#0"
     },
     {
       "name": "dav1d",
@@ -359,7 +359,7 @@
     },
     {
       "name": "ffmpeg",
-      "version": "9.0.2#1"
+      "version": "9.0.3#0"
     },
     {
       "name": "fontconfig",
@@ -367,8 +367,7 @@
     },
     {
       "name": "freetype",
-      "version": "2.13.3#0",
-      "$comment": "freetype is not updated yet to avoid major font rendering differences. See: https://github.com/LadybirdBrowser/ladybird/pull/10165#issuecomment-4747336594"
+      "version": "2.15.0#0"
     },
     {
       "name": "harfbuzz",

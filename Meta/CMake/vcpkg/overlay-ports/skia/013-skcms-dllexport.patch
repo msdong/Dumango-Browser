@@ -1,5 +1,5 @@
 diff --git a/modules/skcms/BUILD.gn b/modules/skcms/BUILD.gn
-index 5d037a94c9..0ef92c4762 100644
+index 5d037a9..0ef92c4 100644
 --- a/modules/skcms/BUILD.gn
 +++ b/modules/skcms/BUILD.gn
 @@ -85,12 +85,22 @@ static_library("skcms") {

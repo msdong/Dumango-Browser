@@ -507,8 +507,8 @@ void apply_aia_verification(SSL_CTX* ssl_context, AIACollector& collector)
     }
     SSL_CTX_set_cert_verify_callback(ssl_context, verify_callback, &collector);
 
-    // curl sets SSL_VERIFY_NONE and looks at the verification result once the handshake is done. Then a host name
-    // mismatch found during verification has to fail the handshake.
+    // Before 8.24, curl set SSL_VERIFY_NONE and looked at the verification result once the handshake was done. A host
+    // name mismatch found during verification has to fail the handshake.
     if (collector.checks_host_name)
         SSL_CTX_set_verify(ssl_context, SSL_VERIFY_PEER, SSL_CTX_get_verify_callback(ssl_context));
 }

@@ -199,7 +199,7 @@ static bool is_local_host_name(StringView host)
 // https://www.rfc-editor.org/rfc/rfc6962
 // As in Chrome, the certificate of a public site must have been published in at least two of the known Certificate
 // Transparency logs, by distinct logs, so that a certificate an authority issued in secret is refused. The handshake
-// goes on, but the verification result says so, and curl fails the request like for any other certificate problem.
+// ends, and curl fails the request like for any other certificate problem.
 // Sites of the local network and certificates the user trusts by exception are left alone. An exception is for one
 // certificate: any other that the same host and port presents must have been published.
 static int check_certificate_transparency(CT_POLICY_EVAL_CTX const* policy_context, STACK_OF(SCT) const* scts, void* argument)
@@ -252,6 +252,9 @@ static int check_certificate_transparency(CT_POLICY_EVAL_CTX const* policy_conte
     if (logs.size() >= 2)
         return 1;
     dbgln("RequestServer: The certificate of {} appears in {} known Certificate Transparency logs", collector.host, logs.size());
+    // NB: curl judges by the first error, and OpenSSL's own names only a callback that failed, which reads like a broken
+    //     handshake.
+    ERR_raise(ERR_LIB_SSL, SSL_R_CERTIFICATE_VERIFY_FAILED);
     return 0;
 }
 
@@ -285,7 +288,8 @@ CURLcode configure_ssl_context(CURL*, [[maybe_unused]] void* ssl_context, [[mayb
             ERR_clear_error();
     }
 
-    // Keep curl's verify mode: it sets SSL_VERIFY_NONE and checks the verification result once the handshake is done.
+    // Keep curl's verify mode. Since 8.24 it is SSL_VERIFY_PEER, which ends the handshake at a certificate that fails;
+    // before, curl checked the verification result once the handshake was done.
     if (uses_openssl) {
         auto* context = static_cast<SSL_CTX*>(ssl_context);
         SSL_CTX_set_verify(context, SSL_CTX_get_verify_mode(context), verify_server_certificate_has_subject_alt_name);

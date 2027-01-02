@@ -1,5 +1,5 @@
 diff --git a/src/pdf/SkPDFSubsetFont.cpp b/src/pdf/SkPDFSubsetFont.cpp
-index a8aa48a92b..69bfa17827 100644
+index b04e278..7b53798 100644
 --- a/src/pdf/SkPDFSubsetFont.cpp
 +++ b/src/pdf/SkPDFSubsetFont.cpp
 @@ -199,6 +199,7 @@ bool SkPDFCanSubsetTableBasedFonts() {

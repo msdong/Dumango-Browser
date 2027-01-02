@@ -635,7 +635,7 @@
         "category": "command"
     },
     {
-        "name": "glCompressedTexImage2DRobustANGLE",
+        "name": "glCompressedTexImage2D",
         "return": "void",
         "args": [
             {
@@ -667,19 +667,15 @@
                 "name": "imageSize"
             },
             {
-                "type": "GLsizei",
-                "name": "bufSize"
-            },
-            {
                 "type": "void const*",
                 "name": "data",
-                "payload": "bufSize"
+                "payload": "imageSize"
             }
         ],
         "category": "command"
     },
     {
-        "name": "glCompressedTexImage3DRobustANGLE",
+        "name": "glCompressedTexImage3D",
         "return": "void",
         "args": [
             {
@@ -715,19 +711,15 @@
                 "name": "imageSize"
             },
             {
-                "type": "GLsizei",
-                "name": "bufSize"
-            },
-            {
                 "type": "void const*",
                 "name": "data",
-                "payload": "bufSize"
+                "payload": "imageSize"
             }
         ],
         "category": "command"
     },
     {
-        "name": "glCompressedTexSubImage2DRobustANGLE",
+        "name": "glCompressedTexSubImage2D",
         "return": "void",
         "args": [
             {
@@ -763,19 +755,15 @@
                 "name": "imageSize"
             },
             {
-                "type": "GLsizei",
-                "name": "bufSize"
-            },
-            {
                 "type": "void const*",
                 "name": "data",
-                "payload": "bufSize"
+                "payload": "imageSize"
             }
         ],
         "category": "command"
     },
     {
-        "name": "glCompressedTexSubImage3DRobustANGLE",
+        "name": "glCompressedTexSubImage3D",
         "return": "void",
         "args": [
             {
@@ -819,13 +807,9 @@
                 "name": "imageSize"
             },
             {
-                "type": "GLsizei",
-                "name": "bufSize"
-            },
-            {
                 "type": "void const*",
                 "name": "data",
-                "payload": "bufSize"
+                "payload": "imageSize"
             }
         ],
         "category": "command"

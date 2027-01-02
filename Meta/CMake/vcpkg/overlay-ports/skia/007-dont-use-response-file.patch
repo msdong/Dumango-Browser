@@ -1,8 +1,8 @@
 diff --git a/gn/toolchain/BUILD.gn b/gn/toolchain/BUILD.gn
-index 4357b64d19..b71d062b82 100644
+index 5183b71..766789d 100644
 --- a/gn/toolchain/BUILD.gn
 +++ b/gn/toolchain/BUILD.gn
-@@ -312,7 +312,7 @@ template("gcc_like_toolchain") {
+@@ -294,7 +294,7 @@ template("gcc_like_toolchain") {
          rspfile = "{{output}}.rsp"
          rspfile_content = "{{inputs}}"
          rm_py = rebase_path("../rm.py")

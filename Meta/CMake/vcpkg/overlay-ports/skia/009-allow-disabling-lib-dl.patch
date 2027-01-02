@@ -1,8 +1,8 @@
 diff --git a/BUILD.gn b/BUILD.gn
-index 11eb26aa93..051b1da05e 100644
+index acc9864..b446fa8 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
-@@ -2009,7 +2009,9 @@ skia_component("skia") {
+@@ -2206,7 +2206,9 @@ skia_component("skia") {
      if (is_ios) {
        sources += [ "src/ports/SkOSFile_ios.h" ]
      }
@@ -14,10 +14,10 @@ index 11eb26aa93..051b1da05e 100644
  
    if (is_android) {
 diff --git a/gn/skia.gni b/gn/skia.gni
-index 442a4b4ba7..cd92ea657a 100644
+index 4c56a9f..4e6bf1d 100644
 --- a/gn/skia.gni
 +++ b/gn/skia.gni
-@@ -113,6 +113,8 @@ declare_args() {
+@@ -127,6 +127,8 @@ declare_args() {
  
    skia_build_rust_targets = false
  

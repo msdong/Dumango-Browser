@@ -1,5 +1,5 @@
 diff --git a/modules/skparagraph/BUILD.gn b/modules/skparagraph/BUILD.gn
-index e4b94d06e2..6c31b04b5b 100644
+index 258bf7e..b096dcd 100644
 --- a/modules/skparagraph/BUILD.gn
 +++ b/modules/skparagraph/BUILD.gn
 @@ -20,6 +20,9 @@ if (skia_enable_skparagraph && skia_enable_skshaper && skia_enable_skunicode &&
@@ -21,7 +21,7 @@ index e4b94d06e2..6c31b04b5b 100644
        "../..:skia",
        "../skunicode",
 diff --git a/modules/skparagraph/include/FontCollection.h b/modules/skparagraph/include/FontCollection.h
-index ce297c224f..5707d4a4cd 100644
+index 09cd554..6327780 100644
 --- a/modules/skparagraph/include/FontCollection.h
 +++ b/modules/skparagraph/include/FontCollection.h
 @@ -8,6 +8,7 @@
@@ -34,15 +34,15 @@ index ce297c224f..5707d4a4cd 100644
  #include "modules/skparagraph/include/TextStyle.h"
 @@ -17,7 +18,7 @@ namespace textlayout {
  
- class TextStyle;
  class Paragraph;
+ class TextStyle;
 -class FontCollection : public SkRefCnt {
 +class SKPARAGRAPH_API FontCollection : public SkRefCnt {
  public:
      FontCollection();
      ~FontCollection() override;
 diff --git a/modules/skparagraph/include/ParagraphBuilder.h b/modules/skparagraph/include/ParagraphBuilder.h
-index 983dfc27d3..cb1907781b 100644
+index 983dfc2..cb19077 100644
 --- a/modules/skparagraph/include/ParagraphBuilder.h
 +++ b/modules/skparagraph/include/ParagraphBuilder.h
 @@ -7,6 +7,7 @@
@@ -63,7 +63,7 @@ index 983dfc27d3..cb1907781b 100644
      ParagraphBuilder() {}
  
 diff --git a/modules/skparagraph/include/ParagraphStyle.h b/modules/skparagraph/include/ParagraphStyle.h
-index 0c969729b6..932ed33965 100644
+index 0ca4c84..3f3c06a 100644
 --- a/modules/skparagraph/include/ParagraphStyle.h
 +++ b/modules/skparagraph/include/ParagraphStyle.h
 @@ -5,6 +5,7 @@
@@ -84,7 +84,7 @@ index 0c969729b6..932ed33965 100644
  
      bool operator==(const ParagraphStyle& rhs) const {
 diff --git a/modules/skparagraph/include/TextStyle.h b/modules/skparagraph/include/TextStyle.h
-index 9a65834b8e..abc44b4c7f 100644
+index 9a65834..abc44b4 100644
 --- a/modules/skparagraph/include/TextStyle.h
 +++ b/modules/skparagraph/include/TextStyle.h
 @@ -10,6 +10,7 @@
@@ -127,7 +127,7 @@ index 9a65834b8e..abc44b4c7f 100644
      SkFont::Edging fEdging = SkFont::Edging::kAntiAlias;
 diff --git a/modules/skparagraph/include/skparagraph_export.h b/modules/skparagraph/include/skparagraph_export.h
 new file mode 100644
-index 0000000000..a19b83df57
+index 0000000..a19b83d
 --- /dev/null
 +++ b/modules/skparagraph/include/skparagraph_export.h
 @@ -0,0 +1,21 @@
@@ -153,12 +153,12 @@ index 0000000000..a19b83df57
 +    #endif
 +#endif
 diff --git a/modules/skparagraph/src/TextStyle.cpp b/modules/skparagraph/src/TextStyle.cpp
-index de2dee3116..8787df30b3 100644
+index 932e238..83d92b4 100644
 --- a/modules/skparagraph/src/TextStyle.cpp
 +++ b/modules/skparagraph/src/TextStyle.cpp
-@@ -6,9 +6,13 @@
- namespace skia {
- namespace textlayout {
+@@ -25,9 +25,13 @@ bool shapeWithSameFont(const TextStyle& a, const TextStyle& b) {
+ }
+ }  // namespace
  
 -const std::vector<SkString>* TextStyle::kDefaultFontFamilies =
 +static const std::vector<SkString>* kDefaultFontFamilies =
@@ -172,7 +172,7 @@ index de2dee3116..8787df30b3 100644
      TextStyle result;
      result.fColor = fColor;
 diff --git a/modules/skparagraph/utils/TestFontCollection.cpp b/modules/skparagraph/utils/TestFontCollection.cpp
-index 7340c6bcaa..f04f496d43 100644
+index dfe068e..8530cb3 100644
 --- a/modules/skparagraph/utils/TestFontCollection.cpp
 +++ b/modules/skparagraph/utils/TestFontCollection.cpp
 @@ -57,6 +57,8 @@ bool TestFontCollection::addFontFromFile(const std::string& path, const std::str

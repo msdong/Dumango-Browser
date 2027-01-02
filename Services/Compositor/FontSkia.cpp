@@ -282,7 +282,12 @@ Optional<SkFont> skia_font(Gfx::Font const& font, float scale, [[maybe_unused]] 
     if (!data.typeface)
         return {};
 
-    SkFont sk_font { data.typeface, font.pixel_size() * scale };
+    // NB: FreeType has no size zero and takes its smallest one instead, which would leave a dot for the text.
+    auto size = font.pixel_size() * scale;
+    if (!(size > 0))
+        return {};
+
+    SkFont sk_font { data.typeface, size };
     sk_font.setSubpixel(true);
 
     // NB: Skia's x axis runs as text does but its y axis runs downward, so a slant that tips the glyphs' tops toward
