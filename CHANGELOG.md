@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.21 – 2027-01-02
 
 ### Security: XHTML pages get their content security policy
 - In pages sent as XML (XHTML), the browser ignored a content security policy that the page sets in a `<meta>` element,
