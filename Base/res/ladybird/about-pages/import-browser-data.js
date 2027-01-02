@@ -6,6 +6,8 @@
 
 // Taking bookmarks, history and passwords over from another browser, on the welcome page and in the settings.
 
+import { importFileIsTooLarge, importFileTooLargeMessage } from "./import-file-limit.js";
+
 const section = document.querySelector("#import-browser-data");
 const sourcesList = section.querySelector(".import-sources");
 const bookmarksOption = section.querySelector('input[name="import-bookmarks"]');
@@ -123,6 +125,10 @@ passwordsFile.addEventListener("change", async () => {
     const file = passwordsFile.files[0];
     passwordsFile.value = "";
     if (!file) return;
+    if (importFileIsTooLarge(file)) {
+        setStatus(importFileTooLargeMessage, true);
+        return;
+    }
     setStatus("Passwörter werden übernommen …");
     ladybird.sendMessage("importPasswordsCsv", await file.text());
 });

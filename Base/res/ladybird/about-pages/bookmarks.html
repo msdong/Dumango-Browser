@@ -438,6 +438,8 @@
         </main>
 
         <script type="module">
+            import { importFileIsTooLarge, importFileTooLargeMessage } from "resource://ladybird/about-pages/import-file-limit.js";
+
             const FOLDER_SVG = `<svg class="folder-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.2c0-.6.4-1 1-1h3.3l1.4 1.5H13c.6 0 1 .4 1 1v6.6c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z"/></svg>`;
             const GLOBE_SVG = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c1.6 1.6 2.3 3.5 2.3 5.5S9.6 11.9 8 13.5M8 2.5C6.4 4.1 5.7 6 5.7 8s.7 3.9 2.3 5.5"/></svg>`;
             const MORE_SVG = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>`;
@@ -718,6 +720,9 @@
                     else favicon.innerHTML = GLOBE_SVG;
                     const title = createElement("a", { href: item.url, className: "title", draggable: false });
                     title.append(...highlightText(item.title || item.url, SEARCH_QUERY));
+                    // NB: The script of a bookmark, which an imported file may have brought, is for the page it is run on
+                    //     from the bookmarks bar. Here it would run with the rights of this page.
+                    if (title.protocol === "javascript:") title.removeAttribute("href");
                     const detail = createElement("span", { className: "detail" });
                     detail.append(...highlightText(displayUrl(item.url), SEARCH_QUERY));
                     row.append(favicon, title, detail);
@@ -1077,6 +1082,10 @@
             importFileInput.addEventListener("change", () => {
                 const file = importFileInput.files[0];
                 if (!file) {
+                    return;
+                }
+                if (importFileIsTooLarge(file)) {
+                    showImportStatus(importFileTooLargeMessage);
                     return;
                 }
 

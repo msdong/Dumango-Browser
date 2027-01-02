@@ -1918,8 +1918,18 @@ SettingsUI::SavedLogins SettingsUI::save_imported_logins(Vector<ImportedLogin> l
     return saved;
 }
 
+// The pages check the size of a file before they read it. Nothing larger is taken from them either.
+static constexpr size_t maximum_password_file_size = 64 * MiB;
+static constexpr auto password_file_too_large = "Die Datei ist größer als 64 MiB und wird nicht übernommen."sv;
+
 void SettingsUI::import_passwords_csv(JsonValue const& data)
 {
+    if (data.is_string() && data.as_string().bytes().size() > maximum_password_file_size) {
+        JsonObject result;
+        result.set("error"sv, password_file_too_large);
+        async_send_message("passwordsImported"sv, move(result));
+        return;
+    }
     if (data.is_string() && Application::password_store().profile_key().is_locked()) {
         with_unlocked_passwords([self = NonnullRefPtr { *this }, data](bool unlocked) {
             if (unlocked) {
@@ -2043,6 +2053,10 @@ void SettingsUI::import_password_export(JsonValue const& data)
     auto file_password = data.as_object().get_string("password"sv);
     if (!contents.has_value() || !file_password.has_value()) {
         result.set("error"sv, "Die Datei konnte nicht gelesen werden."sv);
+        return finish(move(result));
+    }
+    if (contents->bytes().size() > maximum_password_file_size) {
+        result.set("error"sv, password_file_too_large);
         return finish(move(result));
     }
     if (Application::password_store().profile_key().is_locked()) {

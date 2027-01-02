@@ -1,3 +1,4 @@
+import { importFileIsTooLarge, importFileTooLargeMessage } from "../import-file-limit.js";
 import { showSiteFavicon } from "./site-favicons.js";
 
 const passwordsSettings = document.querySelector("#passwords-settings");
@@ -587,6 +588,10 @@ passwordsImportForm.addEventListener("submit", async event => {
     const file = passwordsImportFile.files[0];
     if (!file) {
         passwordsTransferHint.textContent = "Bitte wähle zuerst die Datei.";
+        return;
+    }
+    if (importFileIsTooLarge(file)) {
+        passwordsTransferHint.textContent = importFileTooLargeMessage;
         return;
     }
     if (!passwordsImportInput.value) {

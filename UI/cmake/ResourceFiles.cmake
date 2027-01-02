@@ -40,6 +40,7 @@ set(ABOUT_PAGES
     https-only.html
     import-browser-data.css
     import-browser-data.js
+    import-file-limit.js
     downloads-format.js
     downloads-page.css
     downloads-page.js

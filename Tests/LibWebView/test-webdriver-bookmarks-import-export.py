@@ -110,6 +110,30 @@ def run_test(webdriver_binary):
                 "the empty import to be reported",
             )
 
+            # The script of an imported bookmark does not run in this page, which may read and change all bookmarks.
+            import_file('<DL><DT><A HREF="javascript:void(window.scriptRan = true)">Skript</A></DL>', "skript.html")
+            wait_for(
+                "return document.getElementById('import-status').textContent.startsWith('1 Lesezeichen');",
+                "the import of the script to be reported",
+            )
+            script("""
+                const search = document.getElementById('search-input');
+                search.value = 'Skript';
+                search.dispatchEvent(new Event('input'));
+            """)
+            wait_for(
+                "return [...document.querySelectorAll('a.title')].some(a => a.textContent === 'Skript');",
+                "the bookmark with the script",
+            )
+            script("[...document.querySelectorAll('a.title')].find(a => a.textContent === 'Skript').click();")
+            time.sleep(0.5)
+            assert script("return window.scriptRan === undefined;"), "the script of a bookmark ran in about:bookmarks"
+            script("""
+                const search = document.getElementById('search-input');
+                search.value = '';
+                search.dispatchEvent(new Event('input'));
+            """)
+
             # The export goes to a file dialog, so this catches what would be written to the file.
             script("""
                 window.exportedBookmarks = null;
