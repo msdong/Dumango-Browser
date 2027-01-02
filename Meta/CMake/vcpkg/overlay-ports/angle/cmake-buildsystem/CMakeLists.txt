@@ -100,9 +100,6 @@ elseif (WIN32)
         set(angle_is_winuwp TRUE)
         set(target_os "winuwp")
     endif()
-    if (NOT angle_is_winuwp)
-        set(angle_enable_d3d9 TRUE)
-    endif()
     set(angle_enable_d3d11 TRUE)
 elseif (UNIX)
     set(is_linux TRUE)
@@ -208,12 +205,6 @@ if (WIN32)
         "src/libANGLE/renderer/dxgi_support_table.h"
         "src/libANGLE/renderer/dxgi_support_table_autogen.cpp"
     )
-    if (NOT angle_is_winuwp)
-        list(APPEND ANGLE_SOURCES
-            "src/libANGLE/renderer/d3d_format.cpp"
-            "src/libANGLE/renderer/d3d_format.h"
-        )
-    endif()
 endif ()
 
 set(ANGLEGLESv2_LIBRARIES

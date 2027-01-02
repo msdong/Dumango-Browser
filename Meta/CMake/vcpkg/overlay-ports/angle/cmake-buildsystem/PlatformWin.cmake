@@ -1,5 +1,5 @@
-# We're targeting Windows 10 which will have DirectX 11 on it so require that
-# but make DirectX 9 optional
+# We're targeting Windows 10 which will have DirectX 11 on it so require that.
+# ANGLE itself dropped its DirectX 9 backend.
 
 list(APPEND ANGLE_DEFINITIONS
     GL_APICALL=
@@ -27,13 +27,6 @@ list(APPEND ANGLE_DEFINITIONS
 
 # https://issues.angleproject.org/issues/345274916
 list(APPEND ANGLEGLESv2_LIBRARIES dxguid dxgi synchronization)
-
-if(NOT angle_is_winuwp) # vcpkg EDIT: Exclude DirectX 9 on UWP
-    # DirectX 9 support should be optional but ANGLE will not compile without it
-    list(APPEND ANGLE_SOURCES ${d3d9_backend_sources})
-    list(APPEND ANGLE_DEFINITIONS ANGLE_ENABLE_D3D9)
-    list(APPEND ANGLEGLESv2_LIBRARIES d3d9)
-endif()
 
 # VCPKG EDITS:
 
