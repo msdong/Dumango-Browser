@@ -109,6 +109,7 @@ string(JOIN " " OPTIONS
     skia_enable_gpu_debug_layers=false
     skia_use_jpeg_gainmaps=false
     skia_use_lua=false
+    skia_use_partition_alloc=false
 )
 set(OPTIONS_DBG "is_debug=true")
 set(OPTIONS_REL "is_official_build=true")
