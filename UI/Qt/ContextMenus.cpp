@@ -45,30 +45,34 @@ static NonnullRefPtr<Action> create_copy_url_action(StringView text, URL::URL co
 
 // A URL from the context menu is the page's, a link's or an image's, so it's navigated to from the page, unless the
 // user selected it as text.
-static void add_open_in_new_tab_action(Menu& menu, u64 view_id, StringView text, URL::URL const& url, Optional<Web::HTML::PreparedNavigationDescriptor> const& navigation)
+static void add_open_in_new_tab_action(Menu& menu, u64 view_id, StringView text, URL::URL const& url, Optional<Web::HTML::PreparedNavigationDescriptor> const& navigation, bool enabled = true)
 {
-    menu.add_action(Action::create(text, ActionID::OpenInNewTab, on_view(view_id, [url, navigation](RemoteView& view) {
+    auto action = Action::create(text, ActionID::OpenInNewTab, on_view(view_id, [url, navigation](RemoteView& view) {
         if (navigation.has_value())
             view.open_navigation_in_new_tab(*navigation, Web::HTML::ActivateTab::No);
         else
             view.open_url_in_new_tab(url, Web::HTML::ActivateTab::No);
-    })));
+    }));
+    action->set_enabled(enabled);
+    menu.add_action(move(action));
 }
 
-static void add_open_url_actions(Menu& menu, RemoteView& view, URL::URL const& url, Optional<Web::HTML::PreparedNavigationDescriptor> const& navigation)
+static void add_open_url_actions(Menu& menu, RemoteView& view, URL::URL const& url, Optional<Web::HTML::PreparedNavigationDescriptor> const& navigation, bool enabled = true)
 {
     auto view_id = view.view_id();
-    add_open_in_new_tab_action(menu, view_id, "Link in neuem Tab öffnen"sv, url, navigation);
+    add_open_in_new_tab_action(menu, view_id, "Link in neuem Tab öffnen"sv, url, navigation, enabled);
     if (view.is_private() == WebView::IsPrivate::No) {
-        menu.add_action(Action::create("Link in neuem Fenster öffnen"sv, ActionID::OpenInNewWindow, on_view(view_id, [url, navigation](RemoteView& view) {
+        auto action = Action::create("Link in neuem Fenster öffnen"sv, ActionID::OpenInNewWindow, on_view(view_id, [url, navigation](RemoteView& view) {
             if (navigation.has_value())
                 view.open_navigation_in_new_window(*navigation, WebView::IsPrivate::No);
             else
                 view.open_url_in_new_window(url, WebView::IsPrivate::No);
-        })));
+        }));
+        action->set_enabled(enabled);
+        menu.add_action(move(action));
     }
     if (Application::the().supports_private_browsing_windows()) {
-        menu.add_action(Action::create("Link in privatem Fenster öffnen"sv, ActionID::OpenInNewPrivateWindow, on_view(view_id, [url, navigation](RemoteView& view) {
+        auto action = Action::create("Link in privatem Fenster öffnen"sv, ActionID::OpenInNewPrivateWindow, on_view(view_id, [url, navigation](RemoteView& view) {
             if (!navigation.has_value()) {
                 view.open_url_in_new_window(url, WebView::IsPrivate::Yes);
                 return;
@@ -78,11 +82,13 @@ static void add_open_url_actions(Menu& menu, RemoteView& view, URL::URL const& u
             auto private_navigation = *navigation;
             private_navigation.referrer_policy = Web::ReferrerPolicy::ReferrerPolicy::NoReferrer;
             view.open_navigation_in_new_window(move(private_navigation), WebView::IsPrivate::Yes);
-        })));
+        }));
+        action->set_enabled(enabled);
+        menu.add_action(move(action));
     }
 }
 
-static void add_link_actions(Menu& menu, RemoteView& view, Web::HTML::PreparedNavigationDescriptor const& navigation)
+static void add_link_actions(Menu& menu, RemoteView& view, Web::HTML::PreparedNavigationDescriptor const& navigation, bool may_open_link)
 {
     auto url = navigation.url;
     auto copy_url_text = [&] {
@@ -97,7 +103,7 @@ static void add_link_actions(Menu& menu, RemoteView& view, Web::HTML::PreparedNa
         VERIFY_NOT_REACHED();
     }();
 
-    add_open_url_actions(menu, view, url, navigation);
+    add_open_url_actions(menu, view, url, navigation, may_open_link);
     menu.add_separator();
     menu.add_action(create_copy_url_action(copy_url_text, url));
     menu.add_action(Action::create("Verknüpfte Datei herunterladen"sv, ActionID::DownloadLinkedFile, on_view(view.view_id(), [url](RemoteView& view) {
@@ -308,7 +314,7 @@ static NonnullRefPtr<Menu> create_selected_text_link_context_menu(RemoteView& vi
 static NonnullRefPtr<Menu> create_link_context_menu(RemoteView& view, ContextMenuRequest const& request)
 {
     auto menu = Menu::create("Link-Kontextmenü"sv);
-    add_link_actions(*menu, view, *request.link_navigation);
+    add_link_actions(*menu, view, *request.link_navigation, request.may_open_link);
     add_copy_link_to_highlight_action(*menu, view, request);
     add_block_element_action(*menu, view);
     add_inspect_element_action(*menu, view.view_id(), request);
@@ -335,13 +341,15 @@ static NonnullRefPtr<Menu> create_image_context_menu(RemoteView& view, ContextMe
 
     auto menu = Menu::create("Bild-Kontextmenü"sv);
     if (request.link_navigation.has_value()) {
-        add_link_actions(*menu, view, *request.link_navigation);
+        add_link_actions(*menu, view, *request.link_navigation, request.may_open_link);
         menu->add_separator();
     }
-    add_open_in_new_tab_action(*menu, view_id, "Bild in neuem Tab öffnen"sv, url, navigation);
-    menu->add_action(Action::create("Bild öffnen"sv, ActionID::OpenImage, on_view(view_id, [navigation](RemoteView& view) {
+    add_open_in_new_tab_action(*menu, view_id, "Bild in neuem Tab öffnen"sv, url, navigation, request.may_open_image);
+    auto open_image_action = Action::create("Bild öffnen"sv, ActionID::OpenImage, on_view(view_id, [navigation](RemoteView& view) {
         view.load(navigation);
-    })));
+    }));
+    open_image_action->set_enabled(request.may_open_image);
+    menu->add_action(move(open_image_action));
     menu->add_separator();
     menu->add_action(move(copy_image_action));
     menu->add_action(create_copy_url_action("Bildadresse kopieren"sv, url));

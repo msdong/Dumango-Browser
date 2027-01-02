@@ -37,7 +37,7 @@ def extension_archive(number):
 
 
 def run_test(webdriver_binary):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         config = Path(directory) / "config"
         config.mkdir()
         (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))

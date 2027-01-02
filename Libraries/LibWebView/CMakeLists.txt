@@ -51,6 +51,7 @@ set(SOURCES
     HelperProcess.cpp
     SpareVideoDecoderServer.cpp
     HistoryDebug.cpp
+    HistoryOperationAuthorization.cpp
     HistoryStore.cpp
     HSTSStore.cpp
     ImageDecoderControlClient.cpp

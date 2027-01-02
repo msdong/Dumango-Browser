@@ -1754,6 +1754,21 @@ static bool is_paste_shortcut(Web::InputEvent const& event)
 // the input keeps the activation no longer than this.
 static constexpr auto longest_user_activation_delivery = AK::Duration::from_seconds(30);
 
+// A key, a click, or moving the mouse with a button held, as while dragging over text, can select text.
+static bool can_select_text(Web::InputEvent const& event)
+{
+    if (auto const* mouse_event = event.get_pointer<Web::MouseEvent>())
+        return mouse_event->button != Web::UIEvents::MouseButton::None || mouse_event->buttons != Web::UIEvents::MouseButton::None;
+    return event.has<Web::KeyEvent>();
+}
+
+bool ViewImplementation::received_input_that_can_select_lately(Badge<WebContentPage>) const
+{
+    // NB: This is as long as the activation lasts that a page gets from the user's input.
+    return m_last_input_that_can_select.has_value()
+        && MonotonicTime::now() - *m_last_input_that_can_select < AK::Duration::from_seconds(5);
+}
+
 void ViewImplementation::enqueue_input_event(Web::InputEvent event)
 {
     // NB: A pinch event's scale delta must be finite to be sent over IPC. Drop a pinch event the platform gave us
@@ -1807,6 +1822,8 @@ void ViewImplementation::enqueue_input_event(Web::InputEvent event)
     // prevented the default event behavior, at which point we either discard or handle that event, and then try to
     // process the next one.
     Web::set_input_event_id(event, m_next_input_event_id++);
+    if (can_select_text(event))
+        m_last_input_that_can_select = MonotonicTime::now();
     m_pending_input_events.append({ move(event), page() });
 
     auto& pending = m_pending_input_events.last();
@@ -2091,6 +2108,9 @@ void ViewImplementation::did_finish_handling_input_event(Badge<WebContentPage>, 
 
     auto pending = m_pending_input_events.take(*index);
     auto event = move(pending.event);
+    // NB: A busy page selects late, so the time counts from when it handled the input.
+    if (can_select_text(event))
+        m_last_input_that_can_select = MonotonicTime::now();
     send_queued_input_events();
 
     // The renderer's activation counts from when it handled the event, so the activation the event gives does too. An
@@ -2665,6 +2685,7 @@ bool ViewImplementation::look_up_selected_text_at(Gfx::IntPoint widget_position)
 
 void ViewImplementation::select_all()
 {
+    m_last_input_that_can_select = MonotonicTime::now();
     auto& host = focused_navigable_host();
     host.async_select_all();
 }
@@ -2712,7 +2733,7 @@ void ViewImplementation::get_source()
 {
     if (!can_view_source())
         return;
-    page().async_get_source();
+    page().request_source();
 }
 
 bool ViewImplementation::can_view_source() const
@@ -5278,13 +5299,7 @@ void ViewImplementation::reconstruct_current_session_history_entry_with_history_
 
 SessionHistorySnapshot ViewImplementation::session_history_snapshot() const
 {
-    auto const& session_history = traversable().session_history();
-    return SessionHistorySnapshot {
-        .entries = session_history.entries(),
-        .used_steps = session_history.used_steps(),
-        .current_used_step_index = session_history.current_used_step_index(),
-        .local_file_roots_of_document_states = session_history.local_file_roots_of_document_states(),
-    };
+    return traversable().session_history().snapshot();
 }
 
 ErrorOr<void> ViewImplementation::restore_session_history_from_snapshot(SessionHistorySnapshot snapshot)
@@ -6653,7 +6668,7 @@ void ViewImplementation::did_request_page_context_menu(Badge<WebContentPage>, We
     });
 }
 
-void ViewImplementation::did_request_link_context_menu(Badge<WebContentPage>, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, Optional<u64> text_fragment_generation_id)
+void ViewImplementation::did_request_link_context_menu(Badge<WebContentPage>, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, bool may_open_link, Optional<u64> text_fragment_generation_id)
 {
     request_text_fragment_url(text_fragment_generation_id);
     prepare_inspect_element(content_position);
@@ -6662,6 +6677,7 @@ void ViewImplementation::did_request_link_context_menu(Badge<WebContentPage>, Gf
     ContextMenuRequest request;
     request.kind = ContextMenuKind::Link;
     request.link_navigation = move(navigation);
+    request.may_open_link = may_open_link;
     request.makes_link_to_highlight = text_fragment_generation_id.has_value();
     send_context_menu_request(move(request), content_position);
 }
@@ -6692,7 +6708,7 @@ void ViewImplementation::download_url(URL::URL const& url, PromptForPath prompt_
     });
 }
 
-void ViewImplementation::did_request_image_context_menu(Badge<WebContentPage>, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, Optional<Gfx::ShareableBitmap> bitmap, Optional<Web::HTML::PreparedNavigationDescriptor> link_navigation, Optional<String> image_mime_type)
+void ViewImplementation::did_request_image_context_menu(Badge<WebContentPage>, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, bool may_open_image, Optional<Gfx::ShareableBitmap> bitmap, Optional<Web::HTML::PreparedNavigationDescriptor> link_navigation, bool may_open_link, Optional<String> image_mime_type)
 {
     prepare_inspect_element(content_position);
     ++m_context_menu_request_id;
@@ -6700,6 +6716,8 @@ void ViewImplementation::did_request_image_context_menu(Badge<WebContentPage>, G
     ContextMenuRequest request;
     request.kind = ContextMenuKind::Image;
     request.navigation = move(navigation);
+    request.may_open_image = may_open_image;
+    request.may_open_link = may_open_link;
     request.image_bitmap = move(bitmap);
     request.link_navigation = move(link_navigation);
     request.image_mime_type = move(image_mime_type);

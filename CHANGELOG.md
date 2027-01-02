@@ -3,6 +3,49 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## 2026.49.19 – unreleased
+
+### Security: a tab's processes stay apart more strictly
+- A page's process could, if an attacker had taken it over, reach files of a local page in the same tab's history, or
+  remove the history of a frame of another website. The browser now tells the history entries apart by itself, and
+  changes a frame's history only for the page that contains or shows the frame.
+- Such a process can no longer answer a dialog of another website in the tab, change the tab's zoom, open tabs that
+  claim to show a page's source, load a link into the tab past the checks for navigations, or name another website as the
+  one that wants to open an external application.
+
+### Security: links cannot open the browser's own pages in a new tab
+- A website cannot open the settings or a page held in a `data:` URL. This now also holds for a middle click, a click with
+  Ctrl, and the context menu, where the commands that open such a link are grayed out.
+
+### Security: an imported bookmark runs no script in the bookmarks page
+- A file with bookmarks may hold one that is a script instead of an address. Clicked in the bookmarks page, it ran with the
+  rights of that page, which can read and change all bookmarks. It is no link there any more.
+
+### Security: packed files cannot fill the memory
+- The package of an extension and a sync file are unpacked only up to the size they may have.
+
+### Security: blocked cookies stay hidden from every interface
+- A website whose cookies are blocked could still read those stored earlier through the Cookie Store API, and learned of
+  changes to them. Both are over.
+
+### Security: a certificate exception covers only its certificate
+- After an exception for a self-signed certificate, another certificate for the same address was accepted without proof
+  that it had been logged publicly (Certificate Transparency). The exception now lifts this check for its own certificate
+  alone.
+
+### Security: exported passwords cannot run as formulas
+- Fields that a spreadsheet would read as a formula are defused in every case, including those after a line break, a
+  separator or a full-width sign. As before, such a field gets an apostrophe in front, which other password managers import
+  as part of it.
+
+### Importing files has a size limit
+- Files with passwords, bookmarks or an export of another browser are read up to 64 MiB. A larger file brought the
+  settings page to a halt.
+
+### A page cannot replace the text that a middle click pastes
+- On Linux, a page that selected text by itself put it where a middle click pastes from, such as into a terminal. Only
+  what the user selects gets there now.
+
 ## 2026.49.18 – 2027-01-02
 
 ### Reloading a page with a service worker shows its current content

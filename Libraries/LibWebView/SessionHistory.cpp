@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AnyOf.h>
+#include <AK/HashMap.h>
 #include <AK/HashTable.h>
 #include <AK/NumericLimits.h>
 #include <AK/QuickSort.h>
@@ -460,15 +462,78 @@ size_t TraversableSessionHistory::current_used_step_index() const
     return used_steps().find_first_index(get_the_used_step(m_current_session_history_step)).value();
 }
 
-Vector<DocumentStateLocalFileRoot> TraversableSessionHistory::local_file_roots_of_document_states() const
+namespace {
+
+// Gives the document states of a snapshot IDs that tell them apart. The processes hosting documents choose the IDs of
+// their document states, and a compromised one can choose an ID that another process's document state already has.
+class SnapshotDocumentStateIds {
+public:
+    struct Id {
+        Web::HTML::CrossProcessId id;
+        bool is_new { false };
+    };
+
+    Id id_for(CanonicalDocumentState const& document_state)
+    {
+        if (auto id = m_ids.get(&document_state); id.has_value())
+            return { *id, false };
+
+        // NB: No process allocates IDs in namespace 0. A process could still report one, which is then found taken here
+        //     like any other. The replacements depend on nothing but the history, so that an unchanged history gives an
+        //     unchanged snapshot.
+        auto id = document_state.id;
+        while (m_taken_ids.set(id) != HashSetResult::InsertedNewEntry)
+            id = { .namespace_id = 0, .local_id = m_next_replacement_local_id++ };
+        m_ids.set(&document_state, id);
+        return { id, true };
+    }
+
+private:
+    HashMap<CanonicalDocumentState const*, Web::HTML::CrossProcessId> m_ids;
+    HashTable<Web::HTML::CrossProcessId> m_taken_ids;
+    u64 m_next_replacement_local_id { 1 };
+};
+
+}
+
+static void assign_snapshot_document_state_ids(Vector<NonnullRefPtr<CanonicalSessionHistoryEntry>> const& entries, Vector<Web::HTML::SessionHistoryEntryDescriptor>& descriptors, SnapshotDocumentStateIds& ids, Vector<DocumentStateLocalFileRoot>& local_file_roots)
 {
-    Vector<DocumentStateLocalFileRoot> roots;
-    HashTable<Web::HTML::CrossProcessId> seen_ids;
+    VERIFY(entries.size() == descriptors.size());
+    for (size_t i = 0; i < entries.size(); ++i) {
+        auto const& document_state = *entries[i]->document_state;
+        auto& descriptor = descriptors[i].document_state;
+
+        auto [id, is_new] = ids.id_for(document_state);
+        descriptor.id = id;
+        if (is_new && document_state.local_file_root.has_value())
+            local_file_roots.append({ id, *document_state.local_file_root });
+
+        VERIFY(document_state.nested_histories.size() == descriptor.nested_histories.size());
+        for (size_t j = 0; j < document_state.nested_histories.size(); ++j)
+            assign_snapshot_document_state_ids(document_state.nested_histories[j].entries, descriptor.nested_histories[j].entries, ids, local_file_roots);
+    }
+}
+
+SessionHistorySnapshot TraversableSessionHistory::snapshot() const
+{
+    SessionHistorySnapshot snapshot {
+        .entries = entries(),
+        .used_steps = used_steps(),
+        .current_used_step_index = current_used_step_index(),
+        .local_file_roots_of_document_states = {},
+    };
+    SnapshotDocumentStateIds ids;
+    assign_snapshot_document_state_ids(m_entries, snapshot.entries, ids, snapshot.local_file_roots_of_document_states);
+    return snapshot;
+}
+
+bool TraversableSessionHistory::has_nested_history(Web::HTML::CrossProcessId navigable_id) const
+{
+    bool found = false;
     for_each_document_state(m_entries, [&](CanonicalDocumentState& document_state) {
-        if (document_state.local_file_root.has_value() && seen_ids.set(document_state.id) == HashSetResult::InsertedNewEntry)
-            roots.append({ document_state.id, *document_state.local_file_root });
+        found |= any_of(document_state.nested_histories, [&](auto const& nested_history) { return nested_history.id == navigable_id; });
     });
-    return roots;
+    return found;
 }
 
 Vector<Web::HTML::SessionHistoryEntryDescriptor> TraversableSessionHistory::entries() const

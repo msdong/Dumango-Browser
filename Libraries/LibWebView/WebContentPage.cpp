@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AnyOf.h>
+#include <AK/Array.h>
 #include <AK/Random.h>
 #include <AK/Base64.h>
 #include <AK/Debug.h>
@@ -43,6 +45,7 @@
 #include <LibWebView/CanonicalWindow.h>
 #include <LibWebView/CookieJar.h>
 #include <LibWebView/GamepadManager.h>
+#include <LibWebView/HistoryOperationAuthorization.h>
 #include <LibWebView/MicrophoneAuthorizer.h>
 #include <LibWebView/NavigationLoader.h>
 #include <LibWebView/NotificationManager.h>
@@ -827,6 +830,29 @@ static bool may_web_content_open_a_data_url_in_a_tab(URL::URL const& url)
         || media_type.equals_ignoring_ascii_case("application/pdf"sv);
 }
 
+static bool may_web_content_open_in_a_tab(URL::URL const& url, WebContentClient& requesting_client)
+{
+    if (url.scheme() == "about"sv)
+        return may_web_content_navigate_to_an_about_url(url, requesting_client);
+    if (url.scheme() == "data"sv)
+        return requesting_client.hosted_web_ui().has_value() || may_web_content_open_a_data_url_in_a_tab(url);
+    return true;
+}
+
+// The user opens an image, video or sound from its context menu in a tab of its own. A data: URL holding one shows just
+// that, whatever its format, while one of another kind would show a page the element never displayed.
+static bool may_user_open_media_of_web_content_in_a_tab(URL::URL const& url, WebContentClient& requesting_client)
+{
+    if (may_web_content_open_in_a_tab(url, requesting_client))
+        return true;
+    if (url.scheme() != "data"sv)
+        return false;
+    auto path = url.serialize_path();
+    return any_of(Array { "image/"sv, "video/"sv, "audio/"sv }, [&](auto type) {
+        return path.trim_whitespace(TrimMode::Left).starts_with(type, CaseSensitivity::CaseInsensitive);
+    });
+}
+
 void WebContentPage::did_request_navigation_of_navigable(Web::HTML::CrossProcessId navigable_id, Web::HTML::CrossProcessId source_navigable_id, Web::HTML::CrossProcessId source_document_id, Web::HTML::PreparedNavigationDescriptor navigation)
 {
     if (navigation.url.scheme() == "file"sv && !may_navigate_to_a_local_file(client()))
@@ -1090,6 +1116,13 @@ void WebContentPage::did_create_child_frame(Web::HTML::CrossProcessId parent_fra
         return;
     }
 
+    // NB: A new frame takes over a nested history below, which gets the frame's ID. One that already has it is another
+    //     frame's, possibly of another site.
+    if (traversable.session_history().has_nested_history(frame_id)) {
+        client().did_misbehave("did_create_child_frame"sv, "frame created with the id of another frame's history"sv);
+        return;
+    }
+
     hosted_state.container.document_active_sandboxing_flag_set = container_document->active_sandboxing_flag_set();
     hosted_state.container.document_embedder_policy = container_document->embedder_policy();
     hosted_state.container.document_permissions_policy = container_document->permissions_policy();
@@ -1128,11 +1161,20 @@ void WebContentPage::did_create_child_frame(Web::HTML::CrossProcessId parent_fra
 
 void WebContentPage::did_set_browser_zoom(double factor)
 {
+    // NB: Only the internals object asks for this. The user zooms through the browser's own commands.
+    if (!WebContentClient::renderers_may_synthesize_input_for_testing()) {
+        client().did_misbehave("did_set_browser_zoom"sv, "not a test"sv);
+        return;
+    }
     view().set_zoom(factor);
 }
 
 void WebContentPage::did_set_device_pixel_ratio_for_testing(double device_pixel_ratio)
 {
+    if (!WebContentClient::renderers_may_synthesize_input_for_testing()) {
+        client().did_misbehave("did_set_device_pixel_ratio_for_testing"sv, "not a test"sv);
+        return;
+    }
     view().set_device_pixel_ratio_for_testing(*this, device_pixel_ratio);
 }
 
@@ -1249,8 +1291,14 @@ static Optional<Web::HTML::PreparedNavigationDescriptor> navigation_from_page(We
     return navigation;
 }
 
-void WebContentPage::did_click_link(Web::HTML::PreparedNavigationDescriptor navigation, ByteString target, unsigned modifiers)
+void WebContentPage::did_click_link(Web::HTML::PreparedNavigationDescriptor navigation, ByteString, unsigned modifiers)
 {
+    // A page follows a link in its own tab by navigating, which the checks for navigations cover. The browser opens only
+    // the links the user clicks to get a new tab.
+    if ((modifiers & Web::UIEvents::Mod_PlatformCtrl) == 0) {
+        client().did_misbehave("did_click_link"sv, "not a click that opens a new tab"sv);
+        return;
+    }
     auto verified_navigation = navigation_from_page(client(), move(navigation));
     if (!verified_navigation.has_value())
         return;
@@ -1260,18 +1308,22 @@ void WebContentPage::did_click_link(Web::HTML::PreparedNavigationDescriptor navi
         view().handle_external_url({}, verified_navigation->url, verified_navigation->initiator_origin_snapshot, verified_navigation->source_snapshot_params.has_transient_activation && has_transient_user_activation());
         return;
     }
-    auto open_in_background = modifiers == Web::UIEvents::Mod_PlatformCtrl;
-    auto open_in_foreground = modifiers == (Web::UIEvents::Mod_PlatformCtrl | Web::UIEvents::Mod_Shift);
-    if (open_in_background || open_in_foreground || target == "_blank"sv) {
-        // NB: The renderer sends a link to open in a new tab only for the user's own click, which the view delivered.
-        //     That click opens the link whatever activation the page used up for other things, such as a popup its
-        //     click handler opened.
-        if (!view().take_input_to_open_link_in_new_tab({}, *this))
-            return;
-        view().open_navigation_in_new_tab(verified_navigation.release_value(), open_in_background ? Web::HTML::ActivateTab::No : Web::HTML::ActivateTab::Yes);
-    } else {
-        view().load(verified_navigation.release_value());
+    open_clicked_link_in_new_tab(verified_navigation.release_value(), (modifiers & Web::UIEvents::Mod_Shift) ? Web::HTML::ActivateTab::Yes : Web::HTML::ActivateTab::No);
+}
+
+void WebContentPage::open_clicked_link_in_new_tab(Web::HTML::PreparedNavigationDescriptor navigation, Web::HTML::ActivateTab activate_tab)
+{
+    // NB: The renderer sends a link to open in a new tab only for the user's own click, which the view delivered. That
+    //     click opens the link whatever activation the page used up for other things, such as a popup its click handler
+    //     opened.
+    if (!view().take_input_to_open_link_in_new_tab({}, *this))
+        return;
+    // A link opens in a new tab only what it could open in its own.
+    if (!may_web_content_open_in_a_tab(navigation.url, client())) {
+        view().did_refuse_navigation_from_web_content({}, navigation.url);
+        return;
     }
+    view().open_navigation_in_new_tab(move(navigation), activate_tab);
 }
 
 void WebContentPage::did_middle_click_link(Web::HTML::PreparedNavigationDescriptor navigation, ByteString, unsigned)
@@ -1285,11 +1337,7 @@ void WebContentPage::did_middle_click_link(Web::HTML::PreparedNavigationDescript
         view().handle_external_url({}, verified_navigation->url, verified_navigation->initiator_origin_snapshot, verified_navigation->source_snapshot_params.has_transient_activation && has_transient_user_activation());
         return;
     }
-    // NB: The renderer sends a link to open in a new tab only for the user's own click, which the view delivered.
-    //     That click opens the link whatever activation the page used up for other things.
-    if (!view().take_input_to_open_link_in_new_tab({}, *this))
-        return;
-    view().open_navigation_in_new_tab(verified_navigation.release_value(), Web::HTML::ActivateTab::No);
+    open_clicked_link_in_new_tab(verified_navigation.release_value(), Web::HTML::ActivateTab::No);
 }
 
 void WebContentPage::did_request_external_url(URL::URL url, URL::Origin initiator_origin, bool has_transient_activation)
@@ -1297,6 +1345,10 @@ void WebContentPage::did_request_external_url(URL::URL url, URL::Origin initiato
     // The banking window opens no other app.
     if (Application::the().is_banking_profile())
         return;
+    // The user is told which site asks, so a page names only a site its process hosts. Without one, as when another
+    // site's server redirected to the URL, the prompt speaks of the page.
+    if (!client().hosts_a_document_of_origin(initiator_origin))
+        initiator_origin = URL::Origin::create_opaque();
     // NB: The page's own claim of activation counts only along with input the UI process delivered to it.
     view().handle_external_url({}, move(url), move(initiator_origin), has_transient_activation && has_transient_user_activation());
 }
@@ -1547,6 +1599,9 @@ void WebContentPage::did_request_extension_navigation(URL::URL url, URL::URL red
     auto extension = Application::extension_store().find(MUST(String::from_utf8(url.serialized_host())));
     if (!extension.has_value() || !extension->enabled || !(extension->manifest.has_permission("declarativeNetRequest"sv) || extension->manifest.has_permission("declarativeNetRequestWithHostAccess"sv)))
         return;
+    // NB: Only the process loading the tab's page learns that a rule redirects it, not one that hosts a frame of it.
+    if (!population_worker_navigable(traversable().top_level_traversable().id()).has_value())
+        return;
     // NB: As in Chrome, the file must be one that the site the tab was going to may open.
     auto path_bytes = URL::percent_decode(url.serialize_path());
     auto path = StringView { path_bytes }.trim("/"sv, TrimMode::Left);
@@ -1668,20 +1723,36 @@ void WebContentPage::did_finish_network_request(u64 request_id, u64 body_size, R
     }
 }
 
+// A dialog is the user's to answer. Only WebDriver answers one through a page, for which any page of the tab, such as an
+// advertisement's frame, could otherwise confirm what another site asks.
+bool WebContentPage::may_answer_dialogs(StringView message_name)
+{
+    if (WebContentClient::renderers_may_synthesize_input_for_testing() || Application::the().is_driven_by_webdriver())
+        return true;
+    client().did_misbehave(message_name, "not driven by WebDriver or a test"sv);
+    return false;
+}
+
 void WebContentPage::did_request_set_prompt_text(Utf16String message)
 {
+    if (!may_answer_dialogs("did_request_set_prompt_text"sv))
+        return;
     if (view().on_request_set_prompt_text)
         view().on_request_set_prompt_text(message);
 }
 
 void WebContentPage::did_request_accept_dialog()
 {
+    if (!may_answer_dialogs("did_request_accept_dialog"sv))
+        return;
     if (view().on_request_accept_dialog)
         view().on_request_accept_dialog();
 }
 
 void WebContentPage::did_request_dismiss_dialog()
 {
+    if (!may_answer_dialogs("did_request_dismiss_dialog"sv))
+        return;
     if (view().on_request_dismiss_dialog)
         view().on_request_dismiss_dialog();
 }
@@ -3163,8 +3234,10 @@ void WebContentPage::did_request_key_event_for_testing(Web::KeyEvent event)
 
 void WebContentPage::request_history_operation(Web::HTML::CrossProcessId operation_id, Web::HistoryOperationParameters parameters)
 {
-    // Only the process hosting a navigable's active document appends its synchronous navigation steps.
-    if (auto const* same_document = parameters.get_pointer<Web::FinalizeSameDocumentNavigationHistoryOperationParameters>(); same_document && !hosted_navigable(same_document->navigable_id).has_value()) {
+    if (!may_request_history_operation(*this, parameters)) {
+        dbgln("WebContentPage: Refused a history operation for a navigable that is not the page's");
+        if (parameters.has<Web::NavigationAPITraverseHistoryOperationParameters>())
+            async_reject_navigation_api_traversal(operation_id);
         async_complete_history_operation(operation_id, {}, traversable().session_history().size());
         return;
     }
@@ -5124,8 +5197,10 @@ void WebContentPage::did_request_link_context_menu(Web::HTML::CrossProcessId loc
     auto verified_navigation = navigation_from_page(client(), move(navigation));
     if (!verified_navigation.has_value())
         return;
-    if (auto target = view_position(local_root_id, content_position); target.has_value())
-        target->view.did_request_link_context_menu({}, target->position, verified_navigation.release_value(), text_fragment_generation_id);
+    if (auto target = view_position(local_root_id, content_position); target.has_value()) {
+        auto may_open_link = may_web_content_open_in_a_tab(verified_navigation->url, client());
+        target->view.did_request_link_context_menu({}, target->position, verified_navigation.release_value(), may_open_link, text_fragment_generation_id);
+    }
 }
 
 void WebContentPage::did_generate_text_fragment_url(u64 request_id, Optional<URL::URL> url)
@@ -5142,8 +5217,11 @@ void WebContentPage::did_request_image_context_menu(Web::HTML::CrossProcessId lo
     Optional<Web::HTML::PreparedNavigationDescriptor> verified_link_navigation;
     if (link_navigation.has_value())
         verified_link_navigation = navigation_from_page(client(), link_navigation.release_value());
-    if (auto target = view_position(local_root_id, content_position); target.has_value())
-        target->view.did_request_image_context_menu({}, target->position, verified_navigation.release_value(), move(bitmap), move(verified_link_navigation), move(image_mime_type));
+    if (auto target = view_position(local_root_id, content_position); target.has_value()) {
+        auto may_open_image = may_user_open_media_of_web_content_in_a_tab(verified_navigation->url, client());
+        auto may_open_link = verified_link_navigation.has_value() && may_web_content_open_in_a_tab(verified_link_navigation->url, client());
+        target->view.did_request_image_context_menu({}, target->position, verified_navigation.release_value(), may_open_image, move(bitmap), move(verified_link_navigation), may_open_link, move(image_mime_type));
+    }
 }
 
 void WebContentPage::did_request_media_context_menu(Web::HTML::CrossProcessId local_root_id, Gfx::IntPoint content_position, ByteString, unsigned, Web::MediaContextMenu menu, Optional<Web::HTML::PreparedNavigationDescriptor> navigation)
@@ -5153,13 +5231,25 @@ void WebContentPage::did_request_media_context_menu(Web::HTML::CrossProcessId lo
         verified_navigation = navigation_from_page(client(), navigation.release_value());
         if (!verified_navigation.has_value())
             return;
+        // NB: The menu offers to open the media only with a navigation to it.
+        if (!may_user_open_media_of_web_content_in_a_tab(verified_navigation->url, client()))
+            verified_navigation.clear();
     }
     if (auto target = view_position(local_root_id, content_position); target.has_value())
         target->view.did_request_media_context_menu({}, *this, target->position, move(menu), move(verified_navigation));
 }
 
+void WebContentPage::request_source()
+{
+    m_source_requested = true;
+    async_get_source();
+}
+
 void WebContentPage::did_get_highlighted_source(String html)
 {
+    // The browser opens a tab only for the source it asked for.
+    if (!exchange(m_source_requested, false))
+        return;
     // NB: The source belongs to this page, so the new tab must have its privacy, whichever tab is active by now.
     ViewImplementation* related_view = nullptr;
     if (m_traversable) {
@@ -5440,6 +5530,10 @@ void WebContentPage::did_request_primary_paste()
 
 void WebContentPage::did_update_primary_selection(String text)
 {
+    // The user's selection goes to where a middle click pastes from, which may be a terminal. A page selecting text by
+    // itself must not put it there.
+    if (!may_synthesize_input(*this) && !view().received_input_that_can_select_lately({}))
+        return;
     Application::the().set_clipboard_text(move(text), Application::ClipboardType::Selection);
 }
 

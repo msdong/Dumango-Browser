@@ -42,7 +42,10 @@ struct ContextMenuRequest {
     bool can_inspect_element { false };
 
     Optional<Web::HTML::PreparedNavigationDescriptor> link_navigation;
+    // A page's link to one of the browser's own pages, or to a page held in a data: URL, can be copied but not opened.
+    bool may_open_link { true };
     Optional<Web::HTML::PreparedNavigationDescriptor> navigation;
+    bool may_open_image { true };
     Optional<Gfx::ShareableBitmap> image_bitmap;
     Optional<String> image_mime_type;
     Optional<Web::MediaContextMenu> media;

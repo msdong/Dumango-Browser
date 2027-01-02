@@ -170,6 +170,9 @@ public:
     // The user activation the UI process gives a page when it delivers input the user produced. Unlike the activation
     // a renderer reports, a compromised renderer cannot claim it.
     void give_user_activation();
+
+    // Asks for the source of the page's document, which opens in a tab of its own once it arrives.
+    void request_source();
     void notify_about_user_activation(Web::HTML::CrossProcessId document_id);
     bool has_transient_user_activation() const;
     // Consumes the activation of every page of the tab, as consuming a window's activation does for the windows of its
@@ -582,6 +585,10 @@ private:
     Optional<String> m_history_recorded_url_for_current_load;
     HashTable<u64> m_renderer_owned_downloads;
     HashTable<OwedReply> m_owed_replies;
+
+    bool may_answer_dialogs(StringView message_name);
+    void open_clicked_link_in_new_tab(Web::HTML::PreparedNavigationDescriptor, Web::HTML::ActivateTab);
+    bool m_source_requested { false };
     Optional<MonotonicTime> m_last_user_activation;
 
     // The grants a file: page's documents got, which have no origin to be kept for.

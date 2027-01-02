@@ -29,6 +29,15 @@ struct DocumentStateLocalFileRoot {
 
 inline constexpr size_t MAX_NESTED_HISTORY_DEPTH = 16;
 
+struct SessionHistorySnapshot {
+    Vector<Web::HTML::SessionHistoryEntryDescriptor> entries;
+    Vector<i32> used_steps;
+    size_t current_used_step_index { 0 };
+    // NB: The roots saved for document states that held local file content, used when a history step populates them
+    //     again. A renderer reports entries, but cannot supply these roots.
+    Vector<DocumentStateLocalFileRoot> local_file_roots_of_document_states;
+};
+
 // NB: The UI process holds the traversable's session history, so that it survives WebContent process swaps and crash
 //     recovery. Entries cross to WebContent and to session storage as descriptors.
 //
@@ -65,7 +74,10 @@ public:
     bool replace_session_history_entry(CanonicalNavigable const&, CanonicalSessionHistoryEntry const& entry_to_replace, NonnullRefPtr<CanonicalSessionHistoryEntry>);
     void update_directive_state_value(Web::HTML::CrossProcessId, Optional<String>);
     Vector<Web::HTML::SessionHistoryEntryDescriptor> entries() const;
-    Vector<DocumentStateLocalFileRoot> local_file_roots_of_document_states() const;
+    // A copy to restore the history from. Each document state has an ID of its own in it, even if a process gave its
+    // document state the ID of another, so that restoring neither merges the two nor confuses their local file roots.
+    SessionHistorySnapshot snapshot() const;
+    [[nodiscard]] bool has_nested_history(Web::HTML::CrossProcessId navigable_id) const;
     // https://html.spec.whatwg.org/multipage/browsing-the-web.html#getting-all-used-history-steps
     Vector<i32> used_steps() const;
 
@@ -96,15 +108,6 @@ private:
     // NB: A step that removing a navigable or replacing an entry made unused stays until applying the history step
     //     resolves it to the used step at or before it, as getting the used step does.
     i32 m_current_session_history_step { 0 };
-};
-
-struct SessionHistorySnapshot {
-    Vector<Web::HTML::SessionHistoryEntryDescriptor> entries;
-    Vector<i32> used_steps;
-    size_t current_used_step_index { 0 };
-    // NB: The roots saved for document states that held local file content, used when a history step populates them
-    //     again. A renderer reports entries, but cannot supply these roots.
-    Vector<DocumentStateLocalFileRoot> local_file_roots_of_document_states;
 };
 
 WEBVIEW_API ErrorOr<void> validate_snapshot_is_restorable(Vector<Web::HTML::SessionHistoryEntryDescriptor> const& entries, Vector<i32> const& used_steps, size_t current_used_step_index);

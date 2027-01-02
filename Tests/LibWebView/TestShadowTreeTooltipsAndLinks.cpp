@@ -113,7 +113,7 @@ TEST_CASE(shadow_tree_tooltips_and_links)
 body { margin: 0; font: 80px/100px monospace }
 .row { position: fixed; left: 0; width: 800px; height: 100px }
 </style>
-<a href="data:text/html,around-host"><span id="host-in-link" class="row" style="top:0" title="Title on the host"></span></a>
+<a href="data:text/plain,around-host"><span id="host-in-link" class="row" style="top:0" title="Title on the host"></span></a>
 <span id="slot-host" class="row" style="top:100px"><span>Slotted</span></span>
 <span class="row" style="top:200px">Plain</span>
 <span class="row" style="top:300px" title="Outer title"><span title="">Empty</span></span>
@@ -181,12 +181,12 @@ document.getElementById("carriage-returns").setAttribute("title", "One\r\nTwo\rT
     VERIFY(tooltip == "Title on the host"sv);
     wait_for_link_report(since);
     VERIFY(hovered_url.has_value());
-    VERIFY(hovered_url->serialize() == "data:text/html,around-host"sv);
+    VERIFY(hovered_url->serialize() == "data:text/plain,around-host"sv);
 
     // A middle-click on it opens that link in a new tab.
     middle_click_at(*view, { 20, 50 });
     Core::EventLoop::current().spin_until([&]() {
-        return view->new_tab_urls().contains_slow(URL::Parser::basic_parse("data:text/html,around-host"sv).release_value());
+        return view->new_tab_urls().contains_slow(URL::Parser::basic_parse("data:text/plain,around-host"sv).release_value());
     });
 
     // An element assigned to a slot: The title and the link around the slot apply to it.

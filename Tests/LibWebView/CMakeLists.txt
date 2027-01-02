@@ -74,6 +74,7 @@ if (BUILD_TESTING AND NOT WIN32)
     ladybird_python_test(test-webdriver-cache-storage-entries.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-storage-partitioning.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-browser-import.py ARGS $<TARGET_FILE:WebDriver>)
+    ladybird_python_test(test-webdriver-import-file-limit.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-site-settings.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-site-content-settings.py ARGS $<TARGET_FILE:WebDriver>)
     ladybird_python_test(test-webdriver-web-content-navigation-limits.py ARGS $<TARGET_FILE:WebDriver>)
@@ -246,6 +247,7 @@ if (NOT WIN32)
         TestFileDownloader.cpp
         TestFocusWithoutSystemFocus.cpp
         TestGamepadExposure.cpp
+        TestHistoryOperationAuthorization.cpp
         TestImageDecoderIsolation.cpp
         TestInputMethodState.cpp
         TestInspectDOMTree.cpp
@@ -256,6 +258,7 @@ if (NOT WIN32)
         TestPictureInPictureWindowControls.cpp
         TestPictureInPictureWindowLifetime.cpp
         TestRendererAttentionClaims.cpp
+        TestRendererBrowserRequests.cpp
         TestRendererClipboardFormats.cpp
         TestRendererCookieAccess.cpp
         TestRendererOriginClaims.cpp

@@ -23,7 +23,8 @@ helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-ses
 
 PAGE = b"""<!DOCTYPE html><title>Start</title>
 <a id="settings" href="about:settings#privacy">Einstellungen</a>
-<a id="data" href="data:text/html,<title>Falsch</title>">Daten</a>"""
+<a id="data" href="data:text/html,<title>Falsch</title>">Daten</a>
+<a id="page" href="/page">Seite</a>"""
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -43,7 +44,7 @@ def run_test(webdriver_binary):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://localhost:{server.server_address[1]}"
 
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         config = Path(directory) / "config"
         config.mkdir()
         (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
@@ -86,6 +87,50 @@ def run_test(webdriver_binary):
             stays("location.href = 'data:text/html,<title>Falsch</title>';", "location to a data: page")
             stays("document.getElementById('data').click();", "link to a data: page")
             stays("window.open('data:text/html,<title>Falsch</title>');", "new window with a data: page")
+
+            # Nor does the user's click that opens a link in a new tab open what the link cannot open in its own.
+            def open_in_new_tab(link, button, control):
+                element = call("POST", "element", {"using": "css selector", "value": f"#{link}"})
+                pointer = {
+                    "type": "pointer",
+                    "id": "mouse",
+                    "parameters": {"pointerType": "mouse"},
+                    "actions": [
+                        {"type": "pointerMove", "duration": 0, "origin": element, "x": 0, "y": 0},
+                        {"type": "pause"},
+                        {"type": "pointerDown", "button": button},
+                        {"type": "pointerUp", "button": button},
+                    ],
+                }
+                keys = {
+                    "type": "key",
+                    "id": "keyboard",
+                    "actions": [
+                        {"type": "pause"},
+                        {"type": "keyDown", "value": "\ue009"},
+                        {"type": "pause"},
+                        {"type": "pause"},
+                        {"type": "keyUp", "value": "\ue009"},
+                    ],
+                }
+                call("POST", "actions", {"actions": [keys, pointer] if control else [pointer]})
+                call("DELETE", "actions")
+                time.sleep(1)
+                assert call("GET", "url").startswith(origin), call("GET", "url")
+                return call("GET", "window/handles")
+
+            for button, control in ((1, False), (0, True)):
+                how = "control and a click" if control else "a middle click"
+                start()
+                first = call("GET", "window")
+                for link in ("settings", "data"):
+                    handles = open_in_new_tab(link, button, control)
+                    assert handles == [first], f"{how} on the {link} link opened a tab: {handles}"
+                handles = open_in_new_tab("page", button, control)
+                assert len(handles) == 2, f"{how} on a link to a page opened no tab: {handles}"
+                call("POST", "window", {"handle": next(handle for handle in handles if handle != first)})
+                call("DELETE", "window")
+                call("POST", "window", {"handle": first})
 
             # A click on such a link returns at once, as the refused navigation ends, rather than when the load times out.
             call("POST", "timeouts", {"pageLoad": 60000})

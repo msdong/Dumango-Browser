@@ -183,7 +183,9 @@ struct WebView::ContextMenuRequest {
     bool makes_link_to_highlight;
     bool can_inspect_element;
     Optional<Web::HTML::PreparedNavigationDescriptor> link_navigation;
+    bool may_open_link;
     Optional<Web::HTML::PreparedNavigationDescriptor> navigation;
+    bool may_open_image;
     Optional<Gfx::ShareableBitmap> image_bitmap;
     Optional<String> image_mime_type;
     Optional<Web::MediaContextMenu> media;

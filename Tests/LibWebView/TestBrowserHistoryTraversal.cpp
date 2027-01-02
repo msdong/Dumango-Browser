@@ -310,6 +310,7 @@ TEST_CASE(browser_history_traversal)
     VERIFY(cookie_jar.get_named_cookie(cookie_url, cookie.name).has_value());
     auto& stub = static_cast<WebContentClientStub&>(client);
     auto new_tab_requests = app->new_tab_requests();
+    client.page(popup_page_id)->request_source();
     stub.did_get_highlighted_source(popup_page_id, {});
     VERIFY(app->new_tab_requests() == ++new_tab_requests);
     VERIFY(stub.did_request_cookie(popup_page_id, {}, cookie_url, HTTP::Cookie::Source::Http).cookie().cookie == "page-lifecycle=preserved"sv);

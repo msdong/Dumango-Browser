@@ -1129,7 +1129,57 @@ TEST_CASE(restore_from_ui_snapshot_keeps_the_local_file_roots_of_document_states
     auto const& file_document_state = *history.entry_at(0)->document_state;
     EXPECT(file_document_state.local_file_root == root);
     EXPECT(!history.entry_at(1)->document_state->local_file_root.has_value());
-    EXPECT(history.local_file_roots_of_document_states() == Vector<WebView::DocumentStateLocalFileRoot> { { file_document_state.id, root } });
+    EXPECT(history.snapshot().local_file_roots_of_document_states == Vector<WebView::DocumentStateLocalFileRoot> { { file_document_state.id, root } });
+}
+
+// The process hosting a document chooses the ID of its document state. One that chooses the ID of a local file's
+// document state must not get that file's root, nor any other part of its document state, when the history is restored.
+TEST_CASE(snapshot_keeps_document_states_with_the_same_id_apart)
+{
+    WebView::TraversableSessionHistory history { initial_history_entry() };
+    WebView::LocalFileRoot root { "/tmp"sv, WebView::LocalFileRoot::Scope::Directory };
+    EXPECT(!history.restore_from_ui_snapshot({ entry(0, "file:///tmp/a.html"sv, 1, "main"sv), entry(1, "file:///tmp/a.html#b"sv, 1, "main"sv), entry(2, "https://a.example/"sv, 2, "main"sv) },
+                       { 0, 1, 2 }, 2, allocate_test_ui_process_document_state_id, { { test_document_state_id(1), root } })
+            .is_error());
+
+    auto colliding_entry = canonical_entry(entry(0, "https://attacker.example/"sv, 3, "frame"sv));
+    colliding_entry->document_state->id = history.entry_at(0)->document_state->id;
+    history.entry_at(2)->document_state->nested_histories.append({ .id = navigable_id("frame"sv), .entries = { colliding_entry } });
+    // A process could also report an ID that the snapshot would otherwise give out.
+    auto reserved_entry = canonical_entry(entry(0, "https://attacker.example/reserved"sv, 4, "child"sv));
+    reserved_entry->document_state->id = { 0, 1 };
+    history.entry_at(2)->document_state->nested_histories.append({ .id = navigable_id("child"sv), .entries = { reserved_entry } });
+
+    auto snapshot = history.snapshot();
+    EXPECT_EQ(snapshot.local_file_roots_of_document_states.size(), 1uz);
+    // An unchanged history gives the same snapshot, which the session store relies on to see changes.
+    EXPECT_EQ(snapshot.entries[2].document_state.nested_histories[0].entries[0].document_state.id, history.snapshot().entries[2].document_state.nested_histories[0].entries[0].document_state.id);
+
+    WebView::TraversableSessionHistory restored { initial_history_entry() };
+    EXPECT(!restored.restore_from_ui_snapshot(move(snapshot.entries), move(snapshot.used_steps), snapshot.current_used_step_index, allocate_test_ui_process_document_state_id, snapshot.local_file_roots_of_document_states).is_error());
+
+    auto const& file_document_state = restored.entry_at(0)->document_state;
+    EXPECT(file_document_state->local_file_root == root);
+    EXPECT_EQ(file_document_state.ptr(), restored.entry_at(1)->document_state.ptr());
+
+    auto const& nested_histories = restored.entry_at(2)->document_state->nested_histories;
+    EXPECT_EQ(nested_histories.size(), 2uz);
+    for (auto const& nested_history : nested_histories) {
+        auto const& document_state = nested_history.entries[0]->document_state;
+        EXPECT(document_state.ptr() != file_document_state.ptr());
+        EXPECT(document_state->id != file_document_state->id);
+        EXPECT(!document_state->local_file_root.has_value());
+    }
+    EXPECT(nested_histories[0].entries[0]->document_state->id != nested_histories[1].entries[0]->document_state->id);
+}
+
+TEST_CASE(has_nested_history_finds_histories_at_any_depth)
+{
+    WebView::TraversableSessionHistory history { initial_history_entry() };
+    EXPECT(history.initialize_for_testing({ entry(0, "https://a.example/"sv, { nested_history("child"sv, { entry(0, "https://b.example/"sv, { nested_history("grandchild"sv, { entry(0, "https://c.example/"sv) }) }) }) }) }, { 0 }, 0));
+    EXPECT(history.has_nested_history(navigable_id("child"sv)));
+    EXPECT(history.has_nested_history(navigable_id("grandchild"sv)));
+    EXPECT(!history.has_nested_history(navigable_id("frame"sv)));
 }
 
 TEST_CASE(restore_from_ui_snapshot_rejects_structurally_invalid_snapshots)
