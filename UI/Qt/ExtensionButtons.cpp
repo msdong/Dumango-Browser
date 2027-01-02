@@ -175,8 +175,12 @@ static QIcon icon_of(JsonObject const& entry, QPalette const& palette)
 {
     QPixmap pixmap;
     if (auto icon = entry.get_string("icon"sv); icon.has_value()) {
-        if (auto bytes = decode_base64(icon->bytes_as_string_view()); !bytes.is_error())
-            pixmap.loadFromData(bytes.value().data(), static_cast<uint>(bytes.value().size()));
+        // NB: The bytes come from the extension. Naming the format keeps them away from every other image plugin of Qt.
+        if (auto bytes = decode_base64(icon->bytes_as_string_view()); !bytes.is_error()) {
+            auto size = static_cast<uint>(bytes.value().size());
+            if (!pixmap.loadFromData(bytes.value().data(), size, "PNG"))
+                pixmap.loadFromData(bytes.value().data(), size, "JPG");
+        }
     }
     if (pixmap.isNull())
         return create_chrome_icon(ChromeIcon::Globe, palette);

@@ -151,6 +151,16 @@ static ErrorOr<void> ensure_anim_decoder(WebPLoadingContext& context)
     if (!context.anim_decoder)
         return Error::from_string_literal("Failed to create WebPAnimDecoder");
 
+    // NB: Every decoded frame has the size of the canvas, and is copied into a bitmap of the image size.
+    WebPAnimInfo anim_info {};
+    if (!WebPAnimDecoderGetInfo(context.anim_decoder, &anim_info)
+        || anim_info.canvas_width != static_cast<u32>(context.size.width())
+        || anim_info.canvas_height != static_cast<u32>(context.size.height())) {
+        WebPAnimDecoderDelete(context.anim_decoder);
+        context.anim_decoder = nullptr;
+        return Error::from_string_literal("WebP canvas size differs from the image size");
+    }
+
     context.anim_old_timestamp = 0;
     context.anim_frames_decoded = 0;
 

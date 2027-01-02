@@ -119,6 +119,9 @@ static ErrorOr<ImageFrameDescriptor> decode_avif_frame(AVIFLoadingContext& conte
 
     avifRGBImage rgb;
     avifRGBImageSetDefaults(&rgb, context.decoder->image);
+    // NB: The conversion writes as many pixels as the decoded image has, which must be what the bitmap was made for.
+    if (rgb.width != static_cast<u32>(bitmap->width()) || rgb.height != static_cast<u32>(bitmap->height()))
+        return Error::from_string_literal("AVIF frame size differs from the image size");
     rgb.pixels = bitmap->scanline_u8(0);
     rgb.rowBytes = bitmap->pitch();
     rgb.format = avifRGBFormat::AVIF_RGB_FORMAT_BGRA;

@@ -8,6 +8,7 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonParser.h>
 #include <AK/StringBuilder.h>
+#include <LibHTTP/Header.h>
 #include <LibHTTP/HeaderList.h>
 #include <LibURL/Parser.h>
 #include <LibWeb/Extensions/NetRequestIndex.h>
@@ -173,6 +174,9 @@ Vector<HeaderOperation> header_operations(StringView action_json, bool request)
         HeaderOperation result { header->to_ascii_lowercase(), HeaderOperation::Kind::Set, {} };
         if (auto value = entry.as_object().get_string("value"sv); value.has_value())
             result.value = *value;
+        // NB: A line break in a value would start another header, or another request.
+        if (!HTTP::is_header_name(result.header) || (result.value.has_value() && !HTTP::is_header_value(*result.value)))
+            continue;
         if (*operation == "append"sv)
             result.kind = HeaderOperation::Kind::Append;
         else if (*operation == "remove"sv)

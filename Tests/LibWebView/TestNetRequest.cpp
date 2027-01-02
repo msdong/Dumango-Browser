@@ -173,6 +173,16 @@ TEST_CASE(headers_change_in_order_of_priority)
     EXPECT_EQ(outcome.request_headers[0].header, "x-test"sv);
 }
 
+TEST_CASE(a_header_cannot_bring_another_one)
+{
+    auto matcher = matcher_for({ extension("ext"sv, {
+        R"({"id":1,"action":{"type":"modifyHeaders","requestHeaders":[{"header":"x-test","operation":"set","value":"1\r\nCookie: a=b"},{"header":"x-other","operation":"set","value":"2"}]},"condition":{"urlFilter":"||site.test^","resourceTypes":["main_frame"]}})"sv,
+    }, { "*://*.site.test/*"_string }) });
+    auto outcome = matcher->evaluate(request("https://www.site.test/"sv, ""sv, ResourceType::MainFrame));
+    EXPECT_EQ(outcome.request_headers.size(), 1u);
+    EXPECT_EQ(outcome.request_headers[0].header, "x-other"sv);
+}
+
 TEST_CASE(allow_all_requests_covers_what_a_document_loads)
 {
     auto matcher = matcher_for({ extension("ext"sv, {

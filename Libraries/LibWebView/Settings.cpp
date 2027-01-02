@@ -828,7 +828,10 @@ void Settings::load_from_json(JsonValue const& json_value)
                 return;
             auto url = favorite.as_object().get_string("url"sv);
             auto title = favorite.as_object().get_string("title"sv);
-            if (url.has_value() && m_new_tab_favorites.size() < 24)
+            // NB: The list also comes from other devices. A favorite is opened from the new tab page, which a javascript:
+            //     URL would run in.
+            auto parsed_url = url.has_value() ? URL::Parser::basic_parse(*url) : Optional<URL::URL> {};
+            if (parsed_url.has_value() && parsed_url->scheme().is_one_of("http"sv, "https"sv) && m_new_tab_favorites.size() < 24)
                 m_new_tab_favorites.append({ *url, title.value_or(*url) });
         });
     }
