@@ -2308,7 +2308,13 @@ impl Vm {
         let mut script_or_module = ScriptOrModule::Empty;
         self.for_each_execution_context_top_to_bottom(|execution_context| {
             script_or_module = execution_context.script_or_module();
-            if matches!(script_or_module, ScriptOrModule::Empty) {
+            // INTEROP: The search ends at an ECMAScript function without one (see VM::get_active_script_or_module()).
+            if matches!(script_or_module, ScriptOrModule::Empty)
+                && !execution_context
+                    .function
+                    .get()
+                    .is_some_and(|function| function.is_ecmascript_function_object())
+            {
                 return ControlFlow::Continue(());
             }
             ControlFlow::Break(())

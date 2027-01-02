@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<div id="target"></div>
+<script>
+    // The code of an event handler attribute belongs to no script, so an import() in it resolves against the document,
+    // and gets no nonce, whoever calls the handler.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const js = { "Content-Type": "text/javascript", "Access-Control-Allow-Origin": "*" };
+        const create = (path, body, headers = js) =>
+            server.createEcho("GET", `/event-handler-import${path}`, { status: 200, headers, body });
+
+        await create("/module.js", `export default "module beside the document"`);
+        await create("/scripts/module.js", `export default "module beside the script"`);
+        const script = await create(
+            "/scripts/caller.js",
+            `const target = document.getElementById("target");
+             const report = (name, promise) => promise.then(
+                 module => parent.postMessage(name + ": " + module.default, "*"),
+                 () => parent.postMessage(name + ": blocked", "*"));
+             (async () => {
+                 await report("script", import("./module.js"));
+                 await report("eval", eval('import("./module.js")'));
+                 target.setAttribute("onclick", "window.result = import('./module.js')");
+                 target.onclick();
+                 await report("handler called by a script", result);
+                 target.click();
+                 await report("handler called for an event", result);
+                 target.setAttribute("onclick", "window.result = (() => import('./module.js'))()");
+                 target.onclick();
+                 await report("function in a handler", result);
+                 parent.postMessage("done", "*");
+             })();`
+        );
+        for (const policy of [null, "script-src 'nonce-abc' 'strict-dynamic' 'unsafe-eval' 'unsafe-hashes' %hashes%"]) {
+            const hash = async source =>
+                `'sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source)))))}'`;
+            const hashes = await Promise.all(
+                ["window.result = import('./module.js')", "window.result = (() => import('./module.js'))()"].map(hash)
+            );
+            const headers = { "Content-Type": "text/html" };
+            if (policy)
+                headers["Content-Security-Policy"] = policy.replace("'strict-dynamic' ", "").replace("%hashes%", hashes.join(" "));
+            println(policy ? "With a policy that needs a nonce:" : "Without a policy:");
+            const page = await create(
+                policy ? "/with-policy.html" : "/without-policy.html",
+                `<div id="target"></div><script nonce="abc" src="${script}"><\/script>`,
+                headers
+            );
+            const frame = document.createElement("iframe");
+            const finished = new Promise(resolve => {
+                addEventListener("message", function listener(event) {
+                    if (event.data !== "done") {
+                        println(`  ${event.data}`);
+                        return;
+                    }
+                    removeEventListener("message", listener);
+                    resolve();
+                });
+            });
+            frame.src = page;
+            document.body.append(frame);
+            await finished;
+            frame.remove();
+        }
+    });
+</script>

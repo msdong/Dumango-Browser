@@ -1,0 +1,12 @@
+Without a policy:
+  script: module beside the script
+  eval: module beside the script
+  handler called by a script: module beside the document
+  handler called for an event: module beside the document
+  function in a handler: module beside the document
+With a policy that needs a nonce:
+  script: module beside the script
+  eval: module beside the script
+  handler called by a script: blocked
+  handler called for an event: blocked
+  function in a handler: blocked

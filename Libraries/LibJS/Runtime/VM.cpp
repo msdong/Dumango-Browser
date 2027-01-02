@@ -684,8 +684,11 @@ ScriptOrModule VM::get_active_script_or_module() const
     ScriptOrModule script_or_module = Empty {};
     for_each_execution_context_top_to_bottom([&](ExecutionContext const& execution_context) {
         auto execution_context_script_or_module = execution_context.script_or_module();
+        // INTEROP: HTML gives the function of an event handler attribute no ScriptOrModule, so that it does not matter
+        //          who calls it. The search must then end at that function, as in other engines: a script that calls
+        //          the handler would otherwise lend its base URL and its nonce to an import() in there.
         if (execution_context_script_or_module.has<Empty>())
-            return true;
+            return !execution_context.function || !execution_context.function->is_ecmascript_function_object();
         script_or_module = execution_context_script_or_module;
         return false;
     });
