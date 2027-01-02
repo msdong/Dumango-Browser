@@ -701,7 +701,7 @@ Vector<HTTP::Cookie::Cookie> CookieJar::get_all_cookies_webdriver(URL::URL const
 
 Vector<HTTP::Cookie::Cookie> CookieJar::get_all_cookies_cookiestore(URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
 {
-    if (is_third_party_in_banking_window(url, context))
+    if (!cookies_allowed_for(url) || is_third_party_in_banking_window(url, context))
         return {};
     return get_matching_cookies(url, HTTP::Cookie::Source::NonHttp, partition_key_for(url, context), same_site_context);
 }
@@ -1067,6 +1067,9 @@ void CookieJar::TransientStorage::send_cookie_changed_notifications(ReadonlySpan
         if (!retrieval_host_canonical.has_value())
             return IterationDecision::Continue;
 
+        // NB: Another site can change a cookie that a site kept from having any would get, one of their common domain.
+        auto page_may_see_cookies = cookies_allowed_for(view.url());
+
         HashTable<String> changed_domains;
         Vector<HTTP::Cookie::Cookie> page_cookies;
         Vector<HTTP::Cookie::Cookie> host_cookies;
@@ -1077,7 +1080,7 @@ void CookieJar::TransientStorage::send_cookie_changed_notifications(ReadonlySpan
 
             // NB: Changes go to the view's top-level document, a first-party context for its URL, which never sees the
             //     cookies set in third-party contexts.
-            if (cookie.value.partition_key.is_empty() && HTTP::Cookie::cookie_matches_url(cookie.value, view.url(), *retrieval_host_canonical, HTTP::Cookie::Source::NonHttp, HTTP::Cookie::SameSiteContext::same_site()))
+            if (page_may_see_cookies && cookie.value.partition_key.is_empty() && HTTP::Cookie::cookie_matches_url(cookie.value, view.url(), *retrieval_host_canonical, HTTP::Cookie::Source::NonHttp, HTTP::Cookie::SameSiteContext::same_site()))
                 page_cookies.append(cookie.value);
 
             if (cookie.value.host_only) {

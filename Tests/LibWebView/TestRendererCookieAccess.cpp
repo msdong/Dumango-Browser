@@ -84,6 +84,22 @@ TEST_CASE(renderer_cookie_access)
     cookie_jar.set_cookie(victim_url, HTTP::Cookie::ParsedCookie { .name = "session"_string, .value = "secret"_string, .http_only_attribute_present = true }, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
     VERIFY(victim_cookie_value(cookie_jar) == "secret"sv);
 
+    // A site the user keeps from having cookies gets none, whichever way it asks.
+    auto script_cookies = [&] {
+        auto same_site = HTTP::Cookie::SameSiteContext::same_site();
+        auto cookie_string = cookie_jar.get_cookie(victim_url, HTTP::Cookie::Source::NonHttp, {}, same_site);
+        auto cookies = cookie_jar.get_all_cookies_cookiestore(victim_url, {}, same_site);
+        VERIFY(cookie_string.is_empty() == cookies.is_empty());
+        return cookies.size();
+    };
+    cookie_jar.set_cookie(victim_url, HTTP::Cookie::ParsedCookie { .name = "blocked"_string, .value = "secret"_string }, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
+    VERIFY(script_cookies() == 1);
+    auto& settings = WebView::Application::settings();
+    settings.set_host_permission(WebView::HostSetting::Cookies, "victim.example"_string, false);
+    VERIFY(script_cookies() == 0);
+    settings.set_host_permission(WebView::HostSetting::Cookies, "victim.example"_string, true);
+    VERIFY(script_cookies() == 1);
+
     // Script reaches cookies through a document the process hosts, and only those of such a document's origin. Any
     // other access sees and changes nothing, but is not misbehavior: a document can outlive the UI process's record
     // of it.
