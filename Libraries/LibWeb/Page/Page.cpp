@@ -2231,10 +2231,10 @@ void Page::did_insert_password_field(HTML::HTMLInputElement& input)
     }));
 }
 
-void Page::fill_login(String const& username, String const& password)
+void Page::fill_login(StringView origin, String const& username, String const& password)
 {
     auto input = m_focused_login_field.ptr();
-    if (!input || !input->is_connected() || !is_login_document(input->document()))
+    if (!input || !input->is_connected() || !is_login_document(input->document()) || input->document().origin().serialize() != origin)
         return;
     // NB: The page may have hidden the field it loaded with while the browser looked up the password.
     auto automatic = exchange(m_login_field_awaits_automatic_fill, false);
@@ -2282,10 +2282,10 @@ void Page::did_focus_address_field(HTML::HTMLInputElement& input)
     m_client->page_did_focus_address_field(navigable->local_root()->id(), document.origin().serialize(), position);
 }
 
-void Page::fill_address(Vector<String> const& kinds, Vector<String> const& values)
+void Page::fill_address(StringView origin, Vector<String> const& kinds, Vector<String> const& values)
 {
     auto input = m_focused_address_field.ptr();
-    if (!input || !input->is_connected() || !is_login_document(input->document()) || kinds.size() != values.size())
+    if (!input || !input->is_connected() || !is_login_document(input->document()) || input->document().origin().serialize() != origin || kinds.size() != values.size())
         return;
 
     HashMap<HTML::AddressFieldKind, String> values_by_kind;

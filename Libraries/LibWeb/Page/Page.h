@@ -466,10 +466,11 @@ public:
     // one sign-in for the page's origin.
     void did_load_login_document(DOM::Document&);
     void did_insert_password_field(HTML::HTMLInputElement&);
-    void fill_login(String const& username, String const& password);
+    // NB: The browser says which origin it fills in for, as the page may have moved on to another one meanwhile.
+    void fill_login(StringView origin, String const& username, String const& password);
     void did_focus_address_field(HTML::HTMLInputElement&);
     // Fills the empty address fields of the focused field's form, by the names of their kinds.
-    void fill_address(Vector<String> const& kinds, Vector<String> const& values);
+    void fill_address(StringView origin, Vector<String> const& kinds, Vector<String> const& values);
     enum class GeolocationRequestType : u8 {
         OneShot,
         Watch,

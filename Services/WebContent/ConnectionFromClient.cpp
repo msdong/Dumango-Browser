@@ -4255,16 +4255,16 @@ void ConnectionFromClient::file_picker_closed(Web::PageId page_id, Vector<Web::H
         page->page().file_picker_closed(selected_files);
 }
 
-void ConnectionFromClient::fill_login(Web::PageId page_id, String username, String password)
+void ConnectionFromClient::fill_login(Web::PageId page_id, String origin, String username, String password)
 {
     if (auto page = this->page(page_id); page.has_value())
-        page->page().fill_login(username, password);
+        page->page().fill_login(origin, username, password);
 }
 
-void ConnectionFromClient::fill_address(Web::PageId page_id, Vector<String> kinds, Vector<String> values)
+void ConnectionFromClient::fill_address(Web::PageId page_id, String origin, Vector<String> kinds, Vector<String> values)
 {
     if (auto page = this->page(page_id); page.has_value())
-        page->page().fill_address(kinds, values);
+        page->page().fill_address(origin, kinds, values);
 }
 
 void ConnectionFromClient::select_dropdown_closed(Web::PageId page_id, Optional<u32> selected_item_id)
