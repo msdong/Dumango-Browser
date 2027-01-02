@@ -1,0 +1,3 @@
+img: timers run, handler nesting 1
+SVG image: timers run, handler nesting 1
+failed source is fetched again: true

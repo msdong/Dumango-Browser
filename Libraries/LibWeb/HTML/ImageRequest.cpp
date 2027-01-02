@@ -82,6 +82,15 @@ void ImageRequest::set_current_url(DOM::Document& document, Utf16String url, COR
     set_current_url(document, url.to_utf8(), cors_setting);
 }
 
+void ImageRequest::set_current_url_to_fetch(DOM::Document& document, Utf16String url, CORSSettingAttribute cors_setting)
+{
+    set_current_url(document, url, cors_setting);
+    if (!m_shared_resource_request || !m_shared_resource_request->has_failed())
+        return;
+    m_shared_resource_request->remove_from_document();
+    set_current_url(document, move(url), cors_setting);
+}
+
 void ImageRequest::set_current_url(Utf16String url, GC::Ref<SharedResourceRequest> shared_resource_request)
 {
     m_current_url = move(url);

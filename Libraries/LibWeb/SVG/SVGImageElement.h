@@ -58,6 +58,7 @@ protected:
     void process_the_url(Optional<Utf16String> const& href);
     void fetch_the_document(URL::URL const& url);
     void abandon_the_current_fetch();
+    void queue_event_for_finished_fetch(Utf16FlyString const& event_name);
 
 private:
     virtual void finalize() override;

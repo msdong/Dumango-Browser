@@ -46,6 +46,8 @@ public:
     void set_current_url(DOM::Document&, String, CORSSettingAttribute);
     void set_current_url(DOM::Document&, Utf16String, CORSSettingAttribute);
     void set_current_url(Utf16String, GC::Ref<SharedResourceRequest>);
+    // Like set_current_url(), but a URL that failed to load before is fetched again, as a page that sets it anew expects.
+    void set_current_url_to_fetch(DOM::Document&, Utf16String, CORSSettingAttribute);
 
     [[nodiscard]] GC::Ptr<DecodedImageData> image_data() const;
     void set_image_data(GC::Ptr<DecodedImageData>);

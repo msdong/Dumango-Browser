@@ -1277,7 +1277,7 @@ after_step_7:
         if (auto resource = exchange(self.m_resource_from_navigation_response, nullptr))
             image_request->set_current_url(*url_string, *resource);
         else
-            image_request->set_current_url(self.document(), *url_string, self.m_cors_setting);
+            image_request->set_current_url_to_fetch(self.document(), *url_string, self.m_cors_setting);
         image_request->set_current_pixel_density(pixel_density.value_or(1.0f));
 
         // 18. If the current request's state is unavailable or broken, then set the current request to image request.
@@ -1506,10 +1506,17 @@ void HTMLImageElement::add_callbacks_to_image_request(GC::Ref<ImageRequest> imag
             // and then, if maybe omit events is not set or previousURL is not equal to urlString,
             // queue an element task on the DOM manipulation task source given the img element
             // to fire an event named error at the img element.
-            if (!maybe_omit_events || previous_url != url_string)
-                self.dispatch_event(create_event_for_element(self, HTML::EventNames::error));
-
+            // NB: A handler may set another source that is known to fail already. Fired right here, that error would follow
+            //     in the same microtask checkpoint, which would never end. The load event waits for the event, as it did
+            //     for the image, whatever the element starts to load in the meantime.
+            auto load_event_delayer = move(self.m_load_event_delayer);
             self.m_load_event_delayer.clear();
+            if (!maybe_omit_events || previous_url != url_string) {
+                self.queue_an_element_task(HTML::Task::Source::DOMManipulation, GC::create_function(GC::Heap::the(), GC::captures(self, move(load_event_delayer)), [](auto& self, auto& load_event_delayer) {
+                    self.dispatch_event(create_event_for_element(self, HTML::EventNames::error));
+                    load_event_delayer.clear();
+                }));
+            }
         }),
         GC::create_function(GC::Heap::the(), GC::captures(*this), [](auto& self) {
             self.m_load_event_delayer.clear();

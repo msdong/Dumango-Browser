@@ -146,6 +146,18 @@ void SVGImageElement::abandon_the_current_fetch()
     set_needs_layout_update(DOM::SetNeedsLayoutReason::SVGImageElementFetchTheDocument);
 }
 
+// NB: A request that has already completed runs its callbacks right away. An event handler that sets such a URL again
+//     would recurse without end if the event were fired there. The load event of the document waits for the event.
+void SVGImageElement::queue_event_for_finished_fetch(Utf16FlyString const& event_name)
+{
+    auto load_event_delayer = move(m_load_event_delayer);
+    m_load_event_delayer.clear();
+    queue_an_element_task(HTML::Task::Source::DOMManipulation, GC::create_function<void()>(GC::Heap::the(), GC::captures(*this, event_name, move(load_event_delayer)), [](SVGImageElement& self, auto& event_name, auto& load_event_delayer) {
+        self.dispatch_event(DOM::Event::create(event_name, HighResolutionTime::current_high_resolution_time(HTML::relevant_global_object(self))));
+        load_event_delayer.clear();
+    }));
+}
+
 // https://svgwg.org/svg2-draft/linking.html#processingURL-fetch
 void SVGImageElement::fetch_the_document(URL::URL const& url)
 {
@@ -166,7 +178,6 @@ void SVGImageElement::fetch_the_document(URL::URL const& url)
             if (fetch_id != self.m_current_fetch_id)
                 return;
 
-            self.m_load_event_delayer.clear();
             self.register_with_decoded_image_data_if_needed();
             CSS::record_element_replaced_content_input(self);
             Painting::push_replaced_image_paint_facts(self, self);
@@ -178,17 +189,13 @@ void SVGImageElement::fetch_the_document(URL::URL const& url)
             // inputs.
             PaintTiming::process_an_image_that_finished_loading(self, PaintTiming::image_request_info(Utf16String::from_utf8(self.m_resource_request->url().serialize()), self.m_resource_request->image_data()));
 
-            self.dispatch_event(DOM::Event::create(HTML::EventNames::load,
-                HighResolutionTime::current_high_resolution_time(HTML::relevant_global_object(self))));
+            self.queue_event_for_finished_fetch(HTML::EventNames::load);
         }),
         GC::create_function<void()>(GC::Heap::the(), GC::captures(*this, fetch_id), [](SVGImageElement& self, auto& fetch_id) {
             if (fetch_id != self.m_current_fetch_id)
                 return;
 
-            self.m_load_event_delayer.clear();
-
-            self.dispatch_event(DOM::Event::create(HTML::EventNames::error,
-                HighResolutionTime::current_high_resolution_time(HTML::relevant_global_object(self))));
+            self.queue_event_for_finished_fetch(HTML::EventNames::error);
         }),
         GC::create_function<void()>(GC::Heap::the(), GC::captures(*this, fetch_id), [](SVGImageElement& self, auto& fetch_id) {
             if (fetch_id != self.m_current_fetch_id)

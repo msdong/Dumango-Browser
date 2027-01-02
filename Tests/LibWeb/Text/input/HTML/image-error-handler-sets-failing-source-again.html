@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<body>
+<script>
+// An error handler that sets a source which fails again must not keep the page from doing anything else.
+asyncTest(async done => {
+    const broken = "data:image/png,broken";
+
+    async function countErrorsWhileTimerRuns(element, setSource) {
+        let errors = 0;
+        let nested = 0;
+        let maximumNesting = 0;
+        element.addEventListener("error", () => {
+            maximumNesting = Math.max(maximumNesting, ++nested);
+            ++errors;
+            setSource(`${broken}${errors % 2}`);
+            --nested;
+        });
+        setSource(`${broken}0`);
+        while (errors < 20)
+            await new Promise(resolve => setTimeout(resolve, 1));
+        element.remove();
+        return maximumNesting;
+    }
+
+    const image = document.createElement("img");
+    document.body.append(image);
+    println(`img: timers run, handler nesting ${await countErrorsWhileTimerRuns(image, url => { if (image.isConnected) image.src = url; })}`);
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const svgImage = document.createElementNS("http://www.w3.org/2000/svg", "image");
+    svg.append(svgImage);
+    document.body.append(svg);
+    println(`SVG image: timers run, handler nesting ${await countErrorsWhileTimerRuns(svgImage, url => { if (svgImage.isConnected) svgImage.setAttribute("href", url); })}`);
+
+    // A source that failed once is fetched again when it is set anew.
+    const server = httpTestServer();
+    const options = { status: 404, headers: { "Content-Type": "image/png", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }, body: "" };
+    const url = await server.createEcho("GET", "/image-that-fails-first.png", options);
+    const failed = new Image();
+    await new Promise(resolve => { failed.onerror = resolve; failed.src = url; });
+    const entries = () => performance.getEntriesByName(url).length;
+    const before = entries();
+    await new Promise(resolve => { failed.onerror = resolve; failed.src = url; });
+    println(`failed source is fetched again: ${entries() > before}`);
+    done();
+});
+</script>
+</body>

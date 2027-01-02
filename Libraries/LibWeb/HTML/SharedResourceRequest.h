@@ -81,6 +81,9 @@ public:
 
     bool is_fetching() const;
     bool needs_fetching() const;
+    bool has_failed() const { return m_state == State::Failed; }
+    // Makes the document fetch the URL anew for whoever asks for it next.
+    void remove_from_document();
 
 private:
     [[nodiscard]] static GC::Ref<SharedResourceRequest> get_or_create(DOM::Document&, Key);
@@ -99,7 +102,6 @@ private:
     void handle_failed_fetch();
     void handle_stopped_fetch();
     void handle_successful_resource_load();
-    void remove_from_document();
 
     enum class State {
         New,
