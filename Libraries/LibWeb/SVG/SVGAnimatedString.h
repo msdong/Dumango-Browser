@@ -12,6 +12,8 @@
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/DOM/QualifiedName.h>
 #include <LibWeb/Export.h>
+#include <LibWeb/TrustedTypes/TrustedScriptURL.h>
+#include <LibWeb/WebIDL/ExceptionOr.h>
 
 namespace Web::SVG {
 
@@ -25,7 +27,8 @@ public:
     virtual ~SVGAnimatedString() override;
 
     Utf16String base_val() const;
-    void set_base_val(Utf16String const& base_val);
+    TrustedTypes::TrustedScriptURLOrString base_val_for_bindings() const { return base_val(); }
+    WebIDL::ExceptionOr<void> set_base_val_for_bindings(TrustedTypes::TrustedScriptURLOrString const& base_val);
 
 private:
     SVGAnimatedString(GC::Ref<SVGElement> element, DOM::QualifiedName reflected_attribute, Optional<DOM::QualifiedName> deprecated_reflected_attribute, Optional<Utf16String> initial_value);

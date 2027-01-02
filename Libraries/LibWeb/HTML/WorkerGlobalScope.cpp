@@ -26,6 +26,8 @@
 #include <LibWeb/HTML/WorkerNavigator.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/ServiceWorker/ServiceWorkerGlobalScope.h>
+#include <LibWeb/TrustedTypes/RequireTrustedTypesForDirective.h>
+#include <LibWeb/TrustedTypes/TrustedTypePolicy.h>
 #include <LibWebCommon/Fetch/Infrastructure/URL.h>
 
 namespace Web::HTML {
@@ -131,12 +133,30 @@ void WorkerGlobalScope::terminate_a_worker()
 }
 
 // https://html.spec.whatwg.org/multipage/workers.html#importing-scripts-and-libraries
-WebIDL::ExceptionOr<void> WorkerGlobalScope::import_scripts(Vector<Utf16String> const& urls, PerformTheFetchHook perform_fetch)
+WebIDL::ExceptionOr<void> WorkerGlobalScope::import_scripts(ReadonlySpan<TrustedTypes::TrustedScriptURLOrString> const& urls, PerformTheFetchHook perform_fetch)
 {
     // The algorithm may optionally be customized by supplying custom perform the fetch hooks,
     // which if provided will be used when invoking fetch a classic worker-imported script.
     // NOTE: Service Workers is an example of a specification that runs this algorithm with its own options for the perform the fetch hook.
 
+    // https://html.spec.whatwg.org/multipage/workers.html#dom-workerglobalscope-importscripts
+    // 1. Let urlStrings be « ».
+    Vector<Utf16String> url_strings;
+    url_strings.ensure_capacity(urls.size());
+
+    // 2. For each url of urls: Append the result of invoking the Get Trusted Type compliant string algorithm with
+    //    TrustedScriptURL, this's relevant global object, url, "WorkerGlobalScope importScripts", and "script" to
+    //    urlStrings.
+    for (auto const& url : urls) {
+        url_strings.unchecked_append(TRY(TrustedTypes::get_trusted_type_compliant_string(
+            TrustedTypes::TrustedTypeName::TrustedScriptURL,
+            HTML::relevant_global_object(*this),
+            url,
+            TrustedTypes::InjectionSink::WorkerGlobalScope_importScripts,
+            TrustedTypes::Script.view())));
+    }
+
+    // 3. Import scripts into worker global scope given this and urlStrings.
     // 1. If worker global scope's type is "module", throw a TypeError exception.
     if (m_type == WorkerType::Module)
         return WebIDL::SimpleException { WebIDL::SimpleExceptionType::TypeError, "importScripts() is not allowed in module workers"_utf16 };
@@ -145,7 +165,7 @@ WebIDL::ExceptionOr<void> WorkerGlobalScope::import_scripts(Vector<Utf16String> 
     auto& settings_object = HTML::current_settings_object();
 
     // 3. If urls is empty, return.
-    if (urls.is_empty())
+    if (url_strings.is_empty())
         return {};
 
     // NB: A service worker's imports come from its script resource map, or are fetched on a parallel queue.
@@ -157,10 +177,10 @@ WebIDL::ExceptionOr<void> WorkerGlobalScope::import_scripts(Vector<Utf16String> 
 
     // 4. Let urlRecords be « ».
     Vector<URL::URL> url_records;
-    url_records.ensure_capacity(urls.size());
+    url_records.ensure_capacity(url_strings.size());
 
     // 5. For each url of urls:
-    for (auto const& url : urls) {
+    for (auto const& url : url_strings) {
         // 1. Let urlRecord be the result of encoding-parsing a URL given url, relative to settings object.
         auto url_record = settings_object.encoding_parse_url(url);
 

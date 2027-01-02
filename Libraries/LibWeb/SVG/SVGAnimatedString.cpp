@@ -5,8 +5,12 @@
  */
 
 #include <LibGC/Heap.h>
+#include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/SVG/SVGAnimatedString.h>
 #include <LibWeb/SVG/SVGElement.h>
+#include <LibWeb/SVG/SVGScriptElement.h>
+#include <LibWeb/TrustedTypes/RequireTrustedTypesForDirective.h>
+#include <LibWeb/TrustedTypes/TrustedTypePolicy.h>
 
 namespace Web::SVG {
 
@@ -59,8 +63,21 @@ Utf16String SVGAnimatedString::base_val() const
 }
 
 // https://svgwg.org/svg2-draft/types.html#__svg__SVGAnimatedString__baseVal
-void SVGAnimatedString::set_base_val(Utf16String const& base_val)
+WebIDL::ExceptionOr<void> SVGAnimatedString::set_base_val_for_bindings(TrustedTypes::TrustedScriptURLOrString const& new_value)
 {
+    // https://w3c.github.io/trusted-types/dist/spec/#enforcement-in-svg-script
+    // A script element only takes a trusted address when the page requires Trusted Types.
+    auto base_val = is<SVGScriptElement>(*m_element)
+        ? TRY(TrustedTypes::get_trusted_type_compliant_string(
+              TrustedTypes::TrustedTypeName::TrustedScriptURL,
+              HTML::relevant_global_object(*m_element),
+              new_value,
+              TrustedTypes::InjectionSink::SVGScriptElement_href,
+              TrustedTypes::Script.view()))
+        : new_value.visit(
+              [](Utf16String const& string) { return string; },
+              [](GC::Ref<TrustedTypes::TrustedScriptURL> const& url) { return url->to_string(); });
+
     // 1. If the reflected attribute is not present, the SVGAnimatedString object is defined to additionally reflect
     //    a second, deprecated attribute, and that deprecated attribute is present, then set that deprecated attribute
     //    to the specified value.
@@ -68,11 +85,12 @@ void SVGAnimatedString::set_base_val(Utf16String const& base_val)
         && m_deprecated_reflected_attribute.has_value()
         && m_element->has_attribute_ns(m_deprecated_reflected_attribute->namespace_(), m_deprecated_reflected_attribute->local_name())) {
         m_element->set_attribute_value(m_deprecated_reflected_attribute->local_name(), base_val, m_deprecated_reflected_attribute->prefix(), m_deprecated_reflected_attribute->namespace_());
-        return;
+        return {};
     }
 
     // 2. Otherwise, set the reflected attribute to the specified value.
     m_element->set_attribute_value(m_reflected_attribute.local_name(), base_val, m_reflected_attribute.prefix(), m_reflected_attribute.namespace_());
+    return {};
 }
 
 }

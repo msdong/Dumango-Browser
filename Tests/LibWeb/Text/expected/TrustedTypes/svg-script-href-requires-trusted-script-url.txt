@@ -1,0 +1,3 @@
+string: TypeError, href: null
+trusted: data:text/javascript,1
+link: #link

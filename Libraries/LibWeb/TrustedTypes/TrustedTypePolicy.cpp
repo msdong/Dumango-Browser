@@ -13,6 +13,7 @@
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/HTML/SanitizerConfiguration.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
+#include <LibWeb/HTML/WorkletGlobalScope.h>
 #include <LibWeb/TrustedTypes/RequireTrustedTypesForDirective.h>
 #include <LibWeb/TrustedTypes/TrustedHTML.h>
 #include <LibWeb/TrustedTypes/TrustedHTMLParserOptions.h>
@@ -216,6 +217,15 @@ WebIDL::ExceptionOr<Utf16String> get_trusted_type_compliant_string(TrustedTypeNa
         [](Utf16String const&) { return false; });
     if (input_is_expected_type || !does_sink_require_trusted_types(global, sink_group, IncludeReportOnlyPolicies::Yes))
         return stringified(input);
+
+    // NB: A worklet has no TrustedTypePolicyFactory, so that there is no default policy either. What is left are steps 6
+    //     and 7, which block the input unless every policy only reports.
+    if (Bindings::impl_from<HTML::WorkletGlobalScope>(&global)) {
+        auto string = stringified(input);
+        if (should_sink_type_mismatch_violation_be_blocked_by_content_security_policy(global, to_string(sink), sink_group, string) == ContentSecurityPolicy::Directives::Directive::Result::Blocked)
+            return WebIDL::SimpleException { WebIDL::SimpleExceptionType::TypeError, "Content Security Policy requires a trusted type"_utf16 };
+        return string;
+    }
 
     auto input_abi = input_to_abi(input);
     FlatPtr string = 0;

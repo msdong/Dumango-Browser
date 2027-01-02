@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'">
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        const source = `
+            const url = text => "data:text/javascript," + encodeURIComponent("results.push('" + text + " ran')");
+            const results = [];
+            const attempt = (name, ...urls) => {
+                try {
+                    importScripts(...urls);
+                } catch (error) {
+                    results.push(name + ": " + error.name);
+                }
+            };
+            const policy = trustedTypes.createPolicy("test", { createScriptURL: value => value });
+            attempt("string", url("string"));
+            attempt("trusted", policy.createScriptURL(url("trusted")));
+            attempt("one of each", policy.createScriptURL(url("first")), url("second"));
+            trustedTypes.createPolicy("default", {
+                createScriptURL: (value, type, sink) => {
+                    results.push("default policy: " + type + ", " + sink);
+                    return value;
+                },
+            });
+            attempt("default policy", url("default policy"));
+            postMessage(results);
+        `;
+        const policy = trustedTypes.createPolicy("test", { createScriptURL: value => value });
+        const worker = new Worker(policy.createScriptURL(URL.createObjectURL(new Blob([source], { type: "text/javascript" }))));
+        const results = await new Promise((resolve, reject) => {
+            worker.onmessage = event => resolve(event.data);
+            worker.onerror = event => reject(new Error(event.message));
+        });
+        for (const result of results) println(result);
+    });
+</script>

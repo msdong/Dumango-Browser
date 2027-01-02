@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'">
+<script src="../include.js"></script>
+<svg><a></a></svg>
+<script>
+    test(() => {
+        const svg = "http://www.w3.org/2000/svg";
+        const script = document.createElementNS(svg, "script");
+        try {
+            script.href.baseVal = "data:text/javascript,0";
+            println("FAIL: a string is allowed");
+        } catch (error) {
+            println(`string: ${error.name}, href: ${script.getAttribute("href")}`);
+        }
+        const policy = trustedTypes.createPolicy("test", { createScriptURL: value => value });
+        script.href.baseVal = policy.createScriptURL("data:text/javascript,1");
+        println(`trusted: ${script.href.baseVal}`);
+
+        const link = document.querySelector("a");
+        link.href.baseVal = "#link";
+        println(`link: ${link.getAttribute("href")}`);
+    });
+</script>

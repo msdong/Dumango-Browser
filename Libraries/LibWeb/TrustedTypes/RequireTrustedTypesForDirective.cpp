@@ -20,6 +20,7 @@
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/HTML/WorkerGlobalScope.h>
+#include <LibWeb/HTML/WorkletGlobalScope.h>
 #include <LibWeb/TrustedTypes/TrustedScript.h>
 #include <LibWeb/TrustedTypes/TrustedTypePolicy.h>
 
@@ -68,6 +69,11 @@ static ContentSecurityPolicy::PolicyList const* csp_list_of_global(JS::Object& g
 
     if (auto* worker = Bindings::worker_global_scope_from_global_object(global))
         return &worker->policy_container()->csp_list;
+
+    // NB: A worklet has no trusted types of its own, so nothing it compiles from a string can meet the policy it got
+    //     from its document.
+    if (Bindings::impl_from<HTML::WorkletGlobalScope>(&global))
+        return &HTML::relevant_settings_object(global).policy_container()->csp_list;
 
     return nullptr;
 }

@@ -46,6 +46,7 @@ namespace Web::TrustedTypes {
     __ENUMERATE_INJECTION_SINKS(Window_setInterval, "Window setInterval")                           \
     __ENUMERATE_INJECTION_SINKS(Window_setTimeout, "Window setTimeout")                             \
     __ENUMERATE_INJECTION_SINKS(Worker_constructor, "Worker constructor")                           \
+    __ENUMERATE_INJECTION_SINKS(WorkerGlobalScope_importScripts, "WorkerGlobalScope importScripts") \
     __ENUMERATE_INJECTION_SINKS(WorkerGlobalScope_setInterval, "WorkerGlobalScope setInterval")     \
     __ENUMERATE_INJECTION_SINKS(WorkerGlobalScope_setTimeout, "WorkerGlobalScope setTimeout")
 

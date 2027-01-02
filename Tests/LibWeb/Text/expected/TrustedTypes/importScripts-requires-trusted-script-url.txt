@@ -1,0 +1,5 @@
+string: TypeError
+trusted ran
+one of each: TypeError
+default policy: TrustedScriptURL, WorkerGlobalScope importScripts
+default policy ran

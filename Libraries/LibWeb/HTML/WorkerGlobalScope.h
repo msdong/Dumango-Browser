@@ -21,6 +21,7 @@
 #include <LibWeb/HTML/WindowOrWorkerGlobalScope.h>
 #include <LibWeb/HTML/WorkerLocation.h>
 #include <LibWeb/HTML/WorkerNavigator.h>
+#include <LibWeb/TrustedTypes/TrustedScriptURL.h>
 #include <LibWeb/WebIDL/ExceptionOr.h>
 #include <LibWebCommon/HTML/Scripting/SerializedEnvironmentSettingsObject.h>
 #include <LibWebCommon/HTML/WorkerTypes.h>
@@ -95,7 +96,7 @@ public:
 
     GC::Ref<WorkerLocation> location() const;
     GC::Ref<WorkerNavigator> navigator() const;
-    WebIDL::ExceptionOr<void> import_scripts(Vector<Utf16String> const& urls, PerformTheFetchHook = nullptr);
+    WebIDL::ExceptionOr<void> import_scripts(ReadonlySpan<TrustedTypes::TrustedScriptURLOrString> const& urls, PerformTheFetchHook = nullptr);
 
     // The perform the fetch hook importScripts() uses when it is given none, as a service worker's comes from its
     // script resource map.

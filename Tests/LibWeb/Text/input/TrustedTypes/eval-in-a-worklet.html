@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<meta http-equiv="Content-Security-Policy" content="script-src * data: 'unsafe-inline' 'unsafe-eval' file:; require-trusted-types-for 'script'">
+<script src="../include.js"></script>
+<script>
+    // A worklet has no trusted types, so that nothing it compiles from a string meets the policy it got from the page.
+    promiseTest(async () => {
+        const context = new AudioContext();
+        const reply = new Promise(resolve => (context.audioWorklet.port.onmessage = event => resolve(event.data)));
+        await context.audioWorklet.addModule("eval-in-a-worklet.js");
+        context.audioWorklet.port.postMessage("go");
+        println(await reply);
+        await context.close();
+    });
+</script>
