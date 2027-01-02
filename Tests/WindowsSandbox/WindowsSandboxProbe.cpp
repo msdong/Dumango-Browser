@@ -7,9 +7,15 @@
 // Applies the real sandbox of a renderer or of the network service, then tries what a compromised process must not be
 // able to do. The exit code has a bit set for each operation that succeeded, and is 255 when the sandbox could not be
 // applied.
+//
+// As "parent", it stands in for the browser instead: it starts two children that do nothing, writes their process IDs to
+// its standard output and waits to be ended.
 
+#include <AK/ByteString.h>
 #include <AK/Format.h>
+#include <AK/LexicalPath.h>
 #include <AK/StringView.h>
+#include <LibCore/Process.h>
 #include <LibCore/System.h>
 #include <RequestServer/Sandbox.h>
 #include <Services/RendererSandbox.h>
@@ -117,8 +123,56 @@ static bool can_write_user_registry()
     return true;
 }
 
+static constexpr DWORD longest_wait_in_ms = 60'000;
+
+static ErrorOr<int> run_as_parent(ByteString own_path, StringView kind_of_children, bool children_die_with_parent)
+{
+    auto spawn = [&](ByteString const& kind) {
+        Vector<ByteString> arguments { kind };
+        Core::ProcessSpawnOptions options {
+            .name = "WindowsSandboxProbe"sv,
+            .executable = own_path,
+            .die_with_parent = children_die_with_parent,
+            .arguments = arguments,
+        };
+        if (kind_of_children == "renderer"sv) {
+            options.confine_as_renderer = true;
+            options.folders_a_confined_process_reads = { LexicalPath::dirname(own_path) };
+        } else if (kind_of_children == "network"sv) {
+            options.confine_as_network_service = true;
+        } else if (kind_of_children == "gpu"sv) {
+            options.confine_as_gpu_service = true;
+        }
+        return Core::Process::spawn(options);
+    };
+    // A child that has ended already must not affect the ones that come after it.
+    auto ended = TRY(spawn("exit"));
+    (void)TRY(ended.wait_for_termination());
+    auto first = TRY(spawn("wait"));
+    auto second = TRY(spawn("wait"));
+    outln("{} {}", first.pid(), second.pid());
+    fflush(stdout);
+    Sleep(longest_wait_in_ms);
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc == 2 && strcmp(argv[1], "exit") == 0)
+        return 0;
+    if (argc == 2 && strcmp(argv[1], "wait") == 0) {
+        Sleep(longest_wait_in_ms);
+        return 0;
+    }
+    if (argc == 4 && strcmp(argv[1], "parent") == 0) {
+        StringView kind_of_children { argv[2], strlen(argv[2]) };
+        auto result = run_as_parent(argv[0], kind_of_children, strcmp(argv[3], "die-with-parent") == 0);
+        if (result.is_error()) {
+            warnln("WindowsSandboxProbe: The children could not be started: {}", result.error());
+            return 253;
+        }
+        return result.value();
+    }
     if (argc != 5) {
         warnln("Usage: WindowsSandboxProbe renderer|network|gpu <user file> <user folder> <port>");
         return 254;

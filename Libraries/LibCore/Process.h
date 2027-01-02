@@ -43,7 +43,8 @@ struct ProcessSpawnOptions {
     StringView name {};
     ByteString executable {};
     bool search_for_executable_in_path { false };
-    // On supported platforms, ask the kernel to terminate this process when its parent dies.
+    // On Linux and Windows, ask the kernel to terminate this process when its parent dies. On Windows, that includes the
+    // processes it started itself.
     bool die_with_parent { false };
     // Start this process in a process group of its own, so that the signals a terminal sends to its foreground job,
     // such as SIGINT for Ctrl+C, do not reach it. SIGTTOU starts out blocked, so that writing to a terminal with tostop

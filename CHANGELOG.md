@@ -32,6 +32,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   process was missing. In builds that record a profile, they now end on their own.
 - A build with a new profile now compiles everything anew. Before, it went on using what was compiled with the old one.
 
+### Windows: no helper process stays behind when the browser is killed
+- If the browser crashed or was ended in the task manager, one of its helper processes could in rare cases keep running.
+  It kept the files of the browser in use, so the next update gave up. Windows now ends all helper processes together with
+  the browser, however it ends, as Linux already did. Each of them is under this rule, and under the restrictions of its
+  sandbox, from the moment it is created.
+
 ## 2026.49.17 – 2026-12-29
 
 ### The browser no longer closes while one page replaces another

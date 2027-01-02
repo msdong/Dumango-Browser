@@ -6,7 +6,9 @@
 
 #include <AK/ByteString.h>
 #include <AK/LexicalPath.h>
+#include <LibCore/File.h>
 #include <LibCore/Process.h>
+#include <LibCore/System.h>
 #include <LibTest/TestCase.h>
 
 #include <AK/Windows.h>
@@ -163,4 +165,63 @@ TEST_CASE(gpu_service_is_confined)
     if (clipboard_is_testable)
         EXPECT_EQ(result & ReadClipboard, 0);
     EXPECT_NE(result & CreatePipePair, 0);
+}
+
+// Starts a probe that stands in for the browser, ends it the hard way as the task manager would, and returns how many of
+// its two children are left. The installer of an update cannot replace the files of a helper that stays behind.
+static size_t children_left_after_their_parent_is_killed(StringView kind_of_children, bool children_die_with_parent)
+{
+    ByteString probe = WINDOWS_SANDBOX_PROBE_PATH;
+    Vector<ByteString> arguments { "parent", kind_of_children, children_die_with_parent ? "die-with-parent"sv : "outlive-parent"sv };
+    auto pipe = MUST(Core::System::pipe2(O_CLOEXEC));
+    Core::ProcessSpawnOptions options {
+        .name = "WindowsSandboxProbe"sv,
+        .executable = probe,
+        .arguments = arguments,
+    };
+    options.file_actions.append(Core::FileAction::DupFd { .write_fd = pipe[1], .fd = STDOUT_FILENO });
+    auto parent = MUST(Core::Process::spawn(options));
+    MUST(Core::System::close(pipe[1]));
+
+    StringBuilder output;
+    while (!output.string_view().contains('\n')) {
+        char buffer[64];
+        auto size = MUST(Core::System::read(pipe[0], { buffer, sizeof(buffer) }));
+        if (size == 0)
+            break;
+        output.append(StringView { buffer, static_cast<size_t>(size) });
+    }
+    MUST(Core::System::close(pipe[0]));
+
+    Vector<HANDLE> children;
+    for (auto pid : output.string_view().trim_whitespace().split_view(' ')) {
+        auto* child = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, pid.to_number<DWORD>().value());
+        VERIFY(child);
+        children.append(child);
+    }
+    EXPECT_EQ(children.size(), 2uz);
+    for (auto* child : children)
+        EXPECT_EQ(WaitForSingleObject(child, 200), static_cast<DWORD>(WAIT_TIMEOUT));
+
+    MUST(Core::Process::terminate_process(parent.pid(), Core::Process::TerminationMode::Forceful));
+    (void)MUST(parent.wait_for_termination());
+
+    size_t left = 0;
+    for (auto* child : children) {
+        // NB: The ones that must outlive their parent get only a moment to prove that they do not end by themselves.
+        if (WaitForSingleObject(child, children_die_with_parent ? 5000 : 500) != WAIT_OBJECT_0) {
+            ++left;
+            TerminateProcess(child, 1);
+        }
+        CloseHandle(child);
+    }
+    return left;
+}
+
+TEST_CASE(helpers_end_with_a_killed_browser)
+{
+    for (auto kind : { "unconfined"sv, "renderer"sv, "network"sv, "gpu"sv }) {
+        EXPECT_EQ(children_left_after_their_parent_is_killed(kind, true), 0uz);
+        EXPECT_EQ(children_left_after_their_parent_is_killed(kind, false), 2uz);
+    }
 }

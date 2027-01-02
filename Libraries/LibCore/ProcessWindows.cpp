@@ -11,6 +11,8 @@
 #include <AK/Array.h>
 #include <AK/Assertions.h>
 #include <AK/ByteBuffer.h>
+#include <AK/MutexProtected.h>
+#include <AK/NeverDestroyed.h>
 #include <AK/Random.h>
 #include <AK/ScopeGuard.h>
 #include <AK/String.h>
@@ -455,18 +457,10 @@ enum class MayUseWindowsOfOtherProcesses : u8 {
     Yes,
 };
 
-static ErrorOr<HANDLE> create_renderer_job(MayUseWindowsOfOtherProcesses may_use_windows_of_other_processes = MayUseWindowsOfOtherProcesses::No)
+static ErrorOr<void> confine_processes_of_job(HANDLE job, JOBOBJECT_EXTENDED_LIMIT_INFORMATION& limits, MayUseWindowsOfOtherProcesses may_use_windows_of_other_processes)
 {
-    HANDLE job = CreateJobObjectW(nullptr, nullptr);
-    if (!job)
-        return Error::from_windows_error();
-    ArmedScopeGuard close_job = [&] { CloseHandle(job); };
-
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits {};
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+    limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
-    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
-        return Error::from_windows_error();
 
     JOBOBJECT_BASIC_UI_RESTRICTIONS ui_restrictions {};
     ui_restrictions.UIRestrictionsClass = JOB_OBJECT_UILIMIT_DESKTOP
@@ -482,9 +476,32 @@ static ErrorOr<HANDLE> create_renderer_job(MayUseWindowsOfOtherProcesses may_use
         ui_restrictions.UIRestrictionsClass &= ~JOB_OBJECT_UILIMIT_HANDLES;
     if (!SetInformationJobObject(job, JobObjectBasicUIRestrictions, &ui_restrictions, sizeof(ui_restrictions)))
         return Error::from_windows_error();
+    return {};
+}
 
-    close_job.disarm();
-    return job;
+// The jobs of the children that end together with this process. Windows ends the processes of such a job once its last
+// handle is closed, and it closes our handles however this process ends, even if it is killed or crashes.
+static MutexProtected<Vector<HANDLE>>& jobs_that_end_with_this_process()
+{
+    static NeverDestroyed<MutexProtected<Vector<HANDLE>>> jobs;
+    return *jobs;
+}
+
+static ErrorOr<void> keep_job_until_this_process_ends(HANDLE job)
+{
+    return jobs_that_end_with_this_process().with_locked([&](auto& jobs) -> ErrorOr<void> {
+        // A job without processes is of no more use. It is the job that counts and not the child it was made for, as
+        // that may have started processes of its own that still run.
+        jobs.remove_all_matching([](HANDLE other_job) {
+            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting {};
+            if (!QueryInformationJobObject(other_job, JobObjectBasicAccountingInformation, &accounting, sizeof(accounting), nullptr) || accounting.ActiveProcesses != 0)
+                return false;
+            CloseHandle(other_job);
+            return true;
+        });
+        TRY(jobs.try_append(job));
+        return {};
+    });
 }
 
 ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
@@ -577,12 +594,12 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
     // A renderer is confined from its first instruction on: the restricted token, the job, the mitigations and the
     // child process policy all apply before it runs, so nothing it does at start-up escapes them.
     HANDLE renderer_token = nullptr;
-    HANDLE renderer_job = nullptr;
+    HANDLE job = nullptr;
     ScopeGuard close_confinement_handles = [&] {
         if (renderer_token)
             CloseHandle(renderer_token);
-        if (renderer_job)
-            CloseHandle(renderer_job);
+        if (job)
+            CloseHandle(job);
     };
     // A renderer that could read the user's files is no longer confined, so one whose program cannot be read with the
     // restricted token does not start at all.
@@ -597,15 +614,25 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
     } else if (options.confine_as_network_service || options.confine_as_gpu_service) {
         renderer_token = TRY(create_network_service_token());
     }
-    if (is_confined)
-        renderer_job = TRY(create_renderer_job(options.confine_as_gpu_service ? MayUseWindowsOfOtherProcesses::Yes : MayUseWindowsOfOtherProcesses::No));
+    if (is_confined || options.die_with_parent) {
+        job = CreateJobObjectW(nullptr, nullptr);
+        if (!job)
+            return Error::from_windows_error();
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits {};
+        if (is_confined)
+            TRY(confine_processes_of_job(job, limits, options.confine_as_gpu_service ? MayUseWindowsOfOtherProcesses::Yes : MayUseWindowsOfOtherProcesses::No));
+        if (options.die_with_parent)
+            limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
+            return Error::from_windows_error();
+    }
 
     DWORD64 mitigation_policy = renderer_mitigation_policy;
     DWORD child_process_policy = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
 
     PROCESS_INFORMATION process_info = {};
     auto create_process = [&](bool with_mitigations) -> BOOL {
-        size_t attribute_count = (inherited_handles.is_empty() ? 0 : 1) + (with_mitigations ? 2 : 0);
+        size_t attribute_count = (inherited_handles.is_empty() ? 0 : 1) + (job ? 1 : 0) + (with_mitigations ? 2 : 0);
 
         ByteBuffer attribute_list_storage;
         startup_info.lpAttributeList = nullptr;
@@ -632,6 +659,10 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
 
         if (!inherited_handles.is_empty()
             && !UpdateProcThreadAttribute(startup_info.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, static_cast<void*>(inherited_handles.data()), inherited_handles.size() * sizeof(HANDLE), nullptr, nullptr))
+            return FALSE;
+        // Windows creates the process inside its job. Were it to join only later, it could stay behind, suspended or
+        // unconfined, if this process ended in between.
+        if (job && !UpdateProcThreadAttribute(startup_info.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &job, sizeof(job), nullptr, nullptr))
             return FALSE;
         if (with_mitigations) {
             if (!UpdateProcThreadAttribute(startup_info.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, &mitigation_policy, sizeof(mitigation_policy), nullptr, nullptr))
@@ -664,8 +695,7 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
                 &process_info);
         }
 
-        // The process starts suspended, so that it is in its job before it runs. A token that restricts our own needs
-        // no privilege to start a process with.
+        // A token that restricts our own needs no privilege to start a process with.
         return CreateProcessAsUserA(
             renderer_token,
             NULL,
@@ -673,7 +703,7 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
             NULL,
             NULL,
             !inherited_handles.is_empty(),
-            creation_flags | CREATE_SUSPENDED,
+            creation_flags,
             NULL,
             NULL,
             &startup_info.StartupInfo,
@@ -692,27 +722,17 @@ ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
     if (!result)
         return Error::from_windows_error();
 
-    if (renderer_job) {
-        if (!AssignProcessToJobObject(renderer_job, process_info.hProcess)) {
-            auto error = Error::from_windows_error();
-            TerminateProcess(process_info.hProcess, 1);
-            CloseHandle(process_info.hThread);
-            CloseHandle(process_info.hProcess);
-            return error;
-        }
-        // The job lives on with the process in it, so our handle to it can go.
-        if (ResumeThread(process_info.hThread) == static_cast<DWORD>(-1)) {
-            auto error = Error::from_windows_error();
-            TerminateProcess(process_info.hProcess, 1);
-            CloseHandle(process_info.hThread);
-            CloseHandle(process_info.hProcess);
-            return error;
-        }
+    CloseHandle(process_info.hThread);
+    Process process { process_info.hProcess };
+
+    // NB: Without die_with_parent, the job lives on with the process in it, so our handle to it can go.
+    if (options.die_with_parent) {
+        // If this fails, closing the job ends the process.
+        TRY(keep_job_until_this_process_ends(job));
+        job = nullptr;
     }
 
-    CloseHandle(process_info.hThread);
-
-    return Process(process_info.hProcess);
+    return process;
 }
 
 ErrorOr<Process> Process::spawn(StringView path, ReadonlySpan<ByteString> arguments)
