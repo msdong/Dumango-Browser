@@ -316,12 +316,8 @@ public:
             return false;
 
         // - el and all of its ancestors' used opacity is greater than zero.
-        if (check_ancestor_opacity == CheckAncestorOpacity::Yes) {
-            for (auto const* ancestor = &node; ancestor; ancestor = ancestor->parent_ptr()) {
-                if (auto const* ancestor_with_style = as_if<Layout::NodeWithStyle>(*ancestor); ancestor_with_style && ancestor_with_style->opacity() <= 0)
-                    return false;
-            }
-        }
+        if (check_ancestor_opacity == CheckAncestorOpacity::Yes && is_hidden_by_opacity(node))
+            return false;
 
         // - el's paintable bounding rect intersects with the scrolling area of the document.
         // https://w3c.github.io/paint-timing/#paintable-bounding-rect
@@ -335,7 +331,33 @@ public:
     }
 
 private:
+    bool is_hidden_by_opacity(Layout::Node const& node) const
+    {
+        // OPTIMIZATION: The first frame of a document asks this about all of its text, and most of the ancestors of one
+        //               text node are those of the one before it, so the answer for each ancestor is kept.
+        Vector<u32, 32> walked_ancestors;
+        bool is_hidden = false;
+        for (auto const* ancestor = &node; ancestor; ancestor = ancestor->parent_ptr()) {
+            auto slot = Layout::Node::slot_id(ancestor).index;
+            if (ancestor != &node) {
+                if (auto known = m_ancestors_hidden_by_opacity.get(slot); known.has_value()) {
+                    is_hidden = *known;
+                    break;
+                }
+                walked_ancestors.append(slot);
+            }
+            if (auto const* ancestor_with_style = as_if<Layout::NodeWithStyle>(*ancestor); ancestor_with_style && ancestor_with_style->opacity() <= 0) {
+                is_hidden = true;
+                break;
+            }
+        }
+        for (auto slot : walked_ancestors)
+            m_ancestors_hidden_by_opacity.set(slot, is_hidden);
+        return is_hidden;
+    }
+
     Layout::ForcedReadScope m_read;
+    mutable HashMap<u32, bool> m_ancestors_hidden_by_opacity;
     Layout::Viewport const* m_viewport { nullptr };
     Optional<CSSPixelRect> m_scrolling_area;
     CSSPixelPoint m_scroll_offset;
