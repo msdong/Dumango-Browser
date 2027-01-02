@@ -960,7 +960,9 @@ GC::Ptr<PendingResponse> main_fetch(JS::Realm& realm, Infrastructure::FetchParam
                 internal_response->set_navigation_timing_allow_values_list(request->navigation_timing_allow_values_list());
 
             // 19. If request’s timing allow failed flag is unset, then set internalResponse’s timing allow passed flag.
-            if (!request->timing_allow_failed())
+            // NB: A network error never passes, as reporting its timing expects. A response that fails the CORS check
+            //     becomes one before the timing allow check gets to see it, which leaves that flag unset.
+            if (!request->timing_allow_failed() && !response->is_network_error())
                 internal_response->set_timing_allow_passed(true);
 
             // 20. If response is not a network error and any of the following returns blocked

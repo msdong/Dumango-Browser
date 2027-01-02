@@ -74,6 +74,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - The timing data of a page listed the files that a style sheet of another website loads in turn, and told the size of
   files of other websites that allow only their timing to be read. Both are now hidden, as in other browsers. The sizes
   of files that a page may read are now available without that permission.
+- A request that another website refused through CORS still told the page when its connection was made and when the answer
+  began. It now tells only when it started and ended, as in other browsers.
 
 ### Security: service workers do not answer for isolated frames
 - The page of a sandboxed frame without `allow-same-origin` came from the website's service worker. It now comes from the

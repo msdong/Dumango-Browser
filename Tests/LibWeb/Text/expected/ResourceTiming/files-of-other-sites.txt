@@ -4,3 +4,5 @@ unreadable script: decoded size 0, has an encoded size false, transfer size 0
 unreadable with timing script: decoded size 0, has an encoded size false, transfer size 300
 readable script: decoded size 25, has an encoded size true, transfer size 0
 readable with timing script: decoded size 25, has an encoded size true, transfer size 325
+refused fetch: starts once, reveals nothing
+refused XMLHttpRequest: starts once, reveals nothing

@@ -49,5 +49,24 @@
                 `${name} script: decoded size ${entry.decodedBodySize}, has an encoded size ${entry.encodedBodySize > 0}, transfer size ${entry.transferSize}`
             );
         }
+
+        // A request that CORS refuses says no more than that it ended.
+        const refused = {
+            fetch: url => fetch(url).catch(() => {}),
+            XMLHttpRequest: url =>
+                new Promise(resolve => {
+                    const xhr = new XMLHttpRequest();
+                    xhr.onloadend = resolve;
+                    xhr.open("GET", url);
+                    xhr.send();
+                }),
+        };
+        for (const [name, request] of Object.entries(refused)) {
+            const url = await echo(`refused-${name}`, "text/plain", "secret");
+            await request(url);
+            const [entry] = await entriesFor(url);
+            const times = ["domainLookupStart", "connectStart", "requestStart", "responseStart"].filter(time => entry[time] !== 0);
+            println(`refused ${name}: starts ${entry.startTime === entry.fetchStart ? "once" : "twice"}, reveals ${times.join(", ") || "nothing"}`);
+        }
     });
 </script>
