@@ -151,17 +151,9 @@ WebIDL::ExceptionOr<void> HTMLOrSVGOrMathMLElement<ElementBase>::cloned(DOM::Nod
 
 // https://html.spec.whatwg.org/multipage/urls-and-fetching.html#dom-noncedelement-nonce
 template<typename ElementBase>
-void HTMLOrSVGOrMathMLElement<ElementBase>::inserted()
+void HTMLOrSVGOrMathMLElement<ElementBase>::hide_nonce_attribute()
 {
-    // Whenever an element including HTMLOrSVGOrMathMLElement becomes browsing-context connected, the user
-    // agent must execute the following steps on the element:
     DOM::Element& element = *static_cast<ElementBase*>(this);
-
-    // "A node becomes browsing-context connected when the insertion steps are invoked with it as the argument
-    // and it is now browsing-context connected."
-    // https://html.spec.whatwg.org/multipage/infrastructure.html#becomes-browsing-context-connected
-    if (!element.is_browsing_context_connected())
-        return;
 
     // 1. Let CSP list be element's shadow-including root's policy container's CSP list.
     // NB: A browsing-context connected element's shadow-including root is its node document. The list is read below,
@@ -183,6 +175,24 @@ void HTMLOrSVGOrMathMLElement<ElementBase>::inserted()
         // 2.3. Set element's [[CryptographicNonce]] to nonce.
         set_nonce(nonce);
     }
+}
+
+// https://html.spec.whatwg.org/multipage/urls-and-fetching.html#dom-noncedelement-nonce
+template<typename ElementBase>
+void HTMLOrSVGOrMathMLElement<ElementBase>::inserted()
+{
+    // Whenever an element including HTMLOrSVGOrMathMLElement becomes browsing-context connected, the user
+    // agent must execute the following steps on the element:
+    DOM::Element& element = *static_cast<ElementBase*>(this);
+
+    // "A node becomes browsing-context connected when the insertion steps are invoked with it as the argument
+    // and it is now browsing-context connected."
+    // https://html.spec.whatwg.org/multipage/infrastructure.html#becomes-browsing-context-connected
+    if (!element.is_browsing_context_connected())
+        return;
+
+    // NB: Steps 1 and 2.
+    hide_nonce_attribute();
 
     // https://html.spec.whatwg.org/multipage/interaction.html#the-autofocus-attribute
     // OPTIMIZATION: The subtree attribute name filter rules out the attribute for most elements without a lookup.

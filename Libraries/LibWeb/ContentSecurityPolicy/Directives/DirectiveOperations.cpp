@@ -590,7 +590,10 @@ MatchResult does_url_match_expression_in_origin_with_redirect_count(URL::URL con
     //            sufficient to deal with upgrades that can be reasonably expected to succeed.
     if (expression.equals_ignoring_ascii_case(KeywordSources::Self.view())) {
         // 1. origin is the same as url’s origin
-        if (origin.is_same_origin(url.origin()))
+        // NB: The origin of a blob: URL is that of the page that made it, but its contents never came from the server
+        //     whose policy this is. Like other browsers, and as the tests of the specification expect, such a URL is only
+        //     allowed by a policy that names the blob: scheme.
+        if (url.scheme() != "blob"sv && origin.is_same_origin(url.origin()))
             return MatchResult::Matches;
 
         // 2. origin’s host is the same as url’s host, origin’s port and url’s port are either the same or the default

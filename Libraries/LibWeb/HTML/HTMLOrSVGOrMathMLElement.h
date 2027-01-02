@@ -22,6 +22,8 @@ public:
     // https://html.spec.whatwg.org/multipage/urls-and-fetching.html#dom-noncedelement-nonce
     Utf16String const& nonce() const;
     void set_nonce(Utf16View nonce);
+    // Empties the nonce content attribute, which selectors of an injected style sheet could read, and keeps the nonce.
+    void hide_nonce_attribute();
 
     void focus(Bindings::FocusOptions const& = {});
     void blur();

@@ -1,0 +1,2 @@
+eval with a policy in a meta element: EvalError
+origin in a sandboxed iframe: null

@@ -1,0 +1,6 @@
+html took the src: true
+html nonce attribute: ""
+html matches by nonce: false
+body took the src: true
+body nonce attribute: ""
+body matches by nonce: false

@@ -2957,7 +2957,15 @@ extern "C" void ladybird_html_parser_add_missing_attribute(void* parser, size_t 
     //    corresponding value to element.
     if (dom_element.has_attribute(local_name))
         return;
+    auto is_nonce = local_name == HTML::AttributeNames::nonce;
     dom_element.append_attribute(DOM::QualifiedName { move(local_name), {}, {} }, move(value));
+
+    // INTEROP: The nonce of a second html or body start tag, which an unclosed tag before a script can take from that
+    //          script, arrives after the element was inserted. Other browsers keep it from selectors as well.
+    if (is_nonce && dom_element.is_browsing_context_connected()) {
+        if (auto* html_element = as_if<HTMLElement>(dom_element))
+            html_element->hide_nonce_attribute();
+    }
 }
 
 // https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#get-the-sanitizer-action-for-an-element-name

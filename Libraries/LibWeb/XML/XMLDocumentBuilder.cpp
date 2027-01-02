@@ -148,14 +148,6 @@ void XMLDocumentBuilder::element_start(Utf16FlyString const& name, Vector<XML::L
         link_element->set_was_enabled_when_created_by_parser(Badge<XMLDocumentBuilder> {}, !has_disabled_attribute);
     }
 
-    HTML::HTMLOrSVGScriptElement::ParserChildrenChangeScope script_children_change { *m_current_node };
-    if (m_current_node->is_html_template_element()) {
-        // When an XML parser would append a node to a template element, it must instead append it to the template element's template contents (a DocumentFragment node).
-        MUST(static_cast<HTML::HTMLTemplateElement&>(*m_current_node).content()->append_child(node));
-    } else {
-        MUST(m_current_node->append_child(node));
-    }
-
     for (auto const& attribute : attributes) {
         if (attribute.name == "xmlns"sv || attribute.name.starts_with("xmlns:"sv)) {
             // The prefix xmlns is used only to declare namespace bindings and is by definition bound to the namespace name http://www.w3.org/2000/xmlns/.
@@ -183,6 +175,16 @@ void XMLDocumentBuilder::element_start(Utf16FlyString const& name, Vector<XML::L
         } else {
             node->set_attribute_value(attribute.name, attribute.value);
         }
+    }
+
+    // NB: The element gets its attributes before it is inserted, as in the HTML parser. An element that acts on its
+    //     insertion, like a meta element with a Content Security Policy or an iframe with a sandbox, must find them.
+    HTML::HTMLOrSVGScriptElement::ParserChildrenChangeScope script_children_change { *m_current_node };
+    if (m_current_node->is_html_template_element()) {
+        // When an XML parser would append a node to a template element, it must instead append it to the template element's template contents (a DocumentFragment node).
+        MUST(static_cast<HTML::HTMLTemplateElement&>(*m_current_node).content()->append_child(node));
+    } else {
+        MUST(m_current_node->append_child(node));
     }
 
     m_open_elements.append(node);

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<body>
+<script nonce="secret" src="../include.js"></script>
+<body
+<script nonce="secret" src="taken-by-the-tag-before.js"></script>
+<html
+<script nonce="secret" src="taken-by-the-tag-before.js"></script>
+<script nonce="secret">
+    // An unclosed tag that was injected before a script takes that script's attributes, which are then added to the
+    // element there is. A selector must not be able to read the nonce from it.
+    test(() => {
+        for (const element of [document.documentElement, document.body]) {
+            println(`${element.localName} took the src: ${element.hasAttribute("src")}`);
+            println(`${element.localName} nonce attribute: "${element.getAttribute("nonce")}"`);
+            println(`${element.localName} matches by nonce: ${element.matches("[nonce*=secret]")}`);
+        }
+    });
+</script>

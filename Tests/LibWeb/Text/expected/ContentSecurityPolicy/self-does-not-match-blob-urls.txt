@@ -1,0 +1,4 @@
+script: script-src-elem blob
+script ran: false
+frame: frame-src blob
+fetch: allowed by name

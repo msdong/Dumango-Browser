@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // An element acts on its insertion into the document, so the XML parser has to give it its attributes before that. A
+    // policy in a meta element and the sandbox of an iframe got lost otherwise.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const load = async (path, body) => {
+            const url = await server.createEcho("GET", path, {
+                status: 200,
+                headers: { "Content-Type": "application/xhtml+xml" },
+                body: `<html xmlns="http://www.w3.org/1999/xhtml">${body}</html>`,
+            });
+            const message = new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
+            const frame = document.createElement("iframe");
+            frame.src = url;
+            document.body.append(frame);
+            const result = await message;
+            frame.remove();
+            return result;
+        };
+
+        println(
+            await load(
+                "/xml-meta-policy",
+                `<head><meta http-equiv="Content-Security-Policy" content="script-src 'unsafe-inline'"/></head><body><script>
+                let result = "ran";
+                try { eval("1"); } catch (error) { result = error.name; }
+                parent.postMessage("eval with a policy in a meta element: " + result, "*");
+                <\/script></body>`
+            )
+        );
+        println(
+            await load(
+                "/xml-iframe-sandbox",
+                `<body><iframe srcdoc="&lt;script&gt;top.postMessage('origin in a sandboxed iframe: ' + origin, '*')&lt;/script&gt;" sandbox="allow-scripts"></iframe></body>`
+            )
+        );
+    });
+</script>
