@@ -14,29 +14,43 @@
             });
 
         const back = await echo("back", `<body onload="setTimeout(() => history.back(), 0)">`);
+        // NB: This document stays around, as the URL of the blob is revoked once the document that created it is gone.
         const start = await echo(
             "start",
             `<script>
                 const blob = new Blob([${JSON.stringify(`<body><script>
                     addEventListener("unload", () => {});
-                    const image = new Image();
-                    image.onload = () => opener.postMessage("loaded", "*");
-                    image.onerror = () => opener.postMessage("blocked", "*");
-                    image.src = ${JSON.stringify(image)};
+                    // NB: A navigation before the document has loaded would replace its history entry.
+                    onload = () => setTimeout(() => {
+                        const image = new Image();
+                        image.onload = () => opener.postMessage("loaded", "*");
+                        image.onerror = () => opener.postMessage("blocked", "*");
+                        image.src = ${JSON.stringify(image)};
+                    }, 0);
                 <\/script>`).replaceAll("</", "<\\/")}], { type: "text/html" });
-                onload = () => setTimeout(() => { location = URL.createObjectURL(blob); }, 0);
+                const nextMessage = () => new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
+                onload = async () => {
+                    const first = nextMessage();
+                    const popup = window.open(URL.createObjectURL(blob));
+                    opener.postMessage("navigated to: " + await first, "*");
+                    const second = nextMessage();
+                    popup.location = ${JSON.stringify(back)};
+                    opener.postMessage("traversed back to: " + await second, "*");
+                    popup.close();
+                };
             <\/script>`,
             { "Content-Security-Policy": "img-src 'none'" }
         );
 
-        const nextMessage = () => new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
-        const first = nextMessage();
-        const popup = window.open(start);
-        println(`navigated to: ${await first}`);
-
-        const second = nextMessage();
-        popup.location = back;
-        println(`traversed back to: ${await second}`);
+        let popup;
+        await new Promise(resolve => {
+            let count = 0;
+            addEventListener("message", event => {
+                println(event.data);
+                if (++count === 2) resolve();
+            });
+            popup = window.open(start);
+        });
         popup.close();
     });
 </script>
