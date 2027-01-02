@@ -14,6 +14,9 @@ use core::cmp::Ordering;
 
 use ak::{Utf16String, Utf16StringUnits};
 
+/// How many arrays a key may have inside one another.
+pub(crate) const MAXIMUM_KEY_DEPTH: usize = 64;
+
 // A key has an associated type which is one of: number, date, string, binary, or array.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum KeyType {

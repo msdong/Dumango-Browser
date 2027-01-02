@@ -22,7 +22,7 @@ use crate::indexed_db::idb_record::{IndexRecord, ObjectStoreRecord};
 use crate::indexed_db::internal::algorithms::KeyPath;
 use crate::indexed_db::internal::database::{Database, DatabaseRef};
 use crate::indexed_db::internal::index::Index;
-use crate::indexed_db::internal::key::{Key, KeyType, KeyValue};
+use crate::indexed_db::internal::key::{Key, KeyType, KeyValue, MAXIMUM_KEY_DEPTH};
 use crate::indexed_db::internal::object_store::ObjectStore;
 use crate::indexed_db::internal::storage::storage;
 use crate::storage_api::storage_key::StorageKey;
@@ -255,7 +255,7 @@ impl Reader<'_> {
     }
 
     fn key(&mut self, depth: usize) -> Option<Rc<Key>> {
-        if depth > 64 {
+        if depth > MAXIMUM_KEY_DEPTH {
             return None;
         }
         let key_type = match self.u8()? {

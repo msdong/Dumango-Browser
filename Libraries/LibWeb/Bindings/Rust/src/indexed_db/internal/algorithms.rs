@@ -46,7 +46,7 @@ use crate::indexed_db::internal::function::{
     Function, FunctionWith, NoCells, Operation, create_function, create_operation, perform_operation,
 };
 use crate::indexed_db::internal::index::{Index, IndexRef};
-use crate::indexed_db::internal::key::{Key, KeyType, code_unit_order};
+use crate::indexed_db::internal::key::{Key, KeyType, MAXIMUM_KEY_DEPTH, code_unit_order};
 use crate::indexed_db::internal::object_store::{ObjectStore, ObjectStoreRef};
 use crate::indexed_db::internal::storage::{ConnectionQueueRef, storage};
 use crate::storage_api::storage_key::StorageKey;
@@ -441,6 +441,12 @@ pub(crate) fn convert_a_value_to_a_key(
         && let Some(array) = input.as_object().downcast::<Array>()
     {
         let array: Gc<Object> = array.upcast();
+
+        // AD-HOC: Arrays nested without end would exhaust the stack, and a key has to be readable from the profile again.
+        //         Firefox has the same limit.
+        if seen.values().len() >= MAXIMUM_KEY_DEPTH {
+            return Ok(Key::create_invalid("Array is nested too deeply"));
+        }
 
         // 1. Let len be ? ToLength( ? Get(input, "length")).
         let length = length_of_array_like(vm, &array)?;

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    function nested(depth) {
+        let key = [];
+        for (let i = 1; i < depth; ++i)
+            key = [key];
+        return key;
+    }
+
+    test(() => {
+        for (const depth of [1, 64, 65, 200000]) {
+            try {
+                println(`${depth}: ${indexedDB.cmp(nested(depth), nested(depth))}`);
+            } catch (error) {
+                println(`${depth}: ${error.name}`);
+            }
+        }
+    });
+</script>

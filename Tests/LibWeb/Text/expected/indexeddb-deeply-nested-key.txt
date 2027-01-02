@@ -1,0 +1,4 @@
+1: 0
+64: 0
+65: DataError
+200000: DataError
