@@ -52,6 +52,12 @@ set(TEST_SOURCES
     TestWindowCloseCoordinator.cpp
 )
 
+if (TARGET Qt6::Positioning)
+    list(APPEND TEST_SOURCES
+        TestGeolocationProvider.cpp
+    )
+endif()
+
 # Crash reports are only saved on macOS and Linux.
 if (APPLE OR LINUX)
     list(APPEND TEST_SOURCES
