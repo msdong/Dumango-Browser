@@ -82,6 +82,9 @@ def name_as_written_in_source(name: str) -> str:
 
 
 def is_c_name(name: str) -> bool:
+    # A crate that is optimized together with the standard library holds the function unwinding calls, under its C name.
+    if name == "rust_eh_personality":
+        return False
     return C_IDENTIFIER.fullmatch(name) is not None and not name.startswith(("_R", "_Z"))
 
 

@@ -1,0 +1,7 @@
+{
+    /* Our libraries share parts of the Rust standard library with each other, so every part has to come from the library
+       the others take it from as well. */
+    _R*;
+    __rust*;
+    rust_eh_personality;
+};

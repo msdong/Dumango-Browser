@@ -277,7 +277,19 @@ if (NOT WIN32)
     add_cxx_link_option_if_supported(LINKER:--build-id)
 
     if (NOT ENABLE_FUZZERS)
-        add_cxx_link_option_if_supported(LINKER:-Bsymbolic-non-weak-functions)
+        # Without this, starting a process looks up every function a library calls in itself by name.
+        check_linker_flag(CXX LINKER:-Bsymbolic-non-weak-functions LAGOM_LINKER_HAS_BSYMBOLIC_NON_WEAK_FUNCTIONS)
+        if (LAGOM_LINKER_HAS_BSYMBOLIC_NON_WEAK_FUNCTIONS)
+            add_cxx_link_options(LINKER:-Bsymbolic-non-weak-functions)
+        elseif (NOT APPLE)
+            # NB: GNU ld has no such option, but takes a list of what it must still look up. Data stays looked up too.
+            #     For an executable, the list would mean something else: what to export.
+            set(interposable_symbols "LINKER:--dynamic-list=${CMAKE_CURRENT_LIST_DIR}/interposable_symbols.txt,--dynamic-list-data")
+            check_linker_flag(CXX "${interposable_symbols}" LAGOM_LINKER_HAS_DYNAMIC_LIST)
+            if (LAGOM_LINKER_HAS_DYNAMIC_LIST)
+                add_cxx_link_options("$<$<STREQUAL:$<TARGET_PROPERTY:TYPE>,SHARED_LIBRARY>:${interposable_symbols}>")
+            endif()
+        endif()
     endif()
 endif()
 
