@@ -1,0 +1,2 @@
+excludeCredentials: 60 entries, as expected: true
+allowCredentials: 60 entries, as expected: true

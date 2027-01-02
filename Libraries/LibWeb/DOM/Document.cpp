@@ -6911,17 +6911,23 @@ void Document::destroy()
     m_browsing_context = nullptr;
 
     // Not in the spec:
-    for (auto& navigable_container : HTML::NavigableContainer::all_instances()) {
-        if (&navigable_container->document() == this && navigable_container->content_navigable()) {
-            auto& child_navigable = *navigable_container->content_navigable();
-            page().client().page_did_destroy_child_frame(child_navigable.id());
-            child_navigable.set_has_been_destroyed();
-            if (auto* local_child_navigable = as_if<HTML::LocalNavigable>(child_navigable)) {
-                local_child_navigable->remove_from_all_local_navigables();
-            } else {
-                page().discard_provisional_navigable(child_navigable.id());
-                as<HTML::RemoteNavigable>(child_navigable).remove_from_all_remote_navigables();
-            }
+    // NB: Destroying them may allocate, which may collect other containers, whose finalizers change all_instances().
+    GC::RootVector<GC::Ref<HTML::NavigableContainer>> containers_of_children;
+    for (auto* navigable_container : HTML::NavigableContainer::all_instances()) {
+        if (&navigable_container->document() == this && navigable_container->content_navigable())
+            containers_of_children.append(*navigable_container);
+    }
+    for (auto& navigable_container : containers_of_children) {
+        if (!navigable_container->content_navigable())
+            continue;
+        auto& child_navigable = *navigable_container->content_navigable();
+        page().client().page_did_destroy_child_frame(child_navigable.id());
+        child_navigable.set_has_been_destroyed();
+        if (auto* local_child_navigable = as_if<HTML::LocalNavigable>(child_navigable)) {
+            local_child_navigable->remove_from_all_local_navigables();
+        } else {
+            page().discard_provisional_navigable(child_navigable.id());
+            as<HTML::RemoteNavigable>(child_navigable).remove_from_all_remote_navigables();
         }
     }
 

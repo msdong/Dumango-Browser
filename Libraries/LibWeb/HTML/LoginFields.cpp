@@ -28,7 +28,7 @@ static bool has_autocomplete_token(HTMLInputElement const& input, Utf16View toke
     return false;
 }
 
-static LoginFields login_fields_from(Vector<GC::Ref<HTMLInputElement>> const& inputs)
+static LoginFields login_fields_from(GC::RootVector<GC::Ref<HTMLInputElement>> const& inputs)
 {
     LoginFields fields;
     GC::Ptr<HTMLInputElement> named_username;
@@ -54,7 +54,7 @@ static LoginFields login_fields_from(Vector<GC::Ref<HTMLInputElement>> const& in
 
 LoginFields login_fields_of(HTMLFormElement& form)
 {
-    Vector<GC::Ref<HTMLInputElement>> inputs;
+    GC::RootVector<GC::Ref<HTMLInputElement>> inputs;
     for (auto const& element : form.get_submittable_elements()) {
         if (auto* input = as_if<HTMLInputElement>(*element))
             inputs.append(*input);
@@ -79,7 +79,7 @@ static void for_each_page_input(DOM::Node& root, Callback callback)
 
 LoginFields login_fields_in(DOM::Node& root)
 {
-    Vector<GC::Ref<HTMLInputElement>> inputs;
+    GC::RootVector<GC::Ref<HTMLInputElement>> inputs;
     for_each_page_input(root, [&](auto& input) { inputs.append(input); });
     return login_fields_from(inputs);
 }
@@ -91,7 +91,7 @@ LoginFields login_fields_around(HTMLInputElement& input)
 
     // NB: A field inside a shadow tree has no form outside it, so the fields without a form of the whole document
     //     belong together, shadow trees included.
-    Vector<GC::Ref<HTMLInputElement>> inputs;
+    GC::RootVector<GC::Ref<HTMLInputElement>> inputs;
     for_each_page_input(input.document(), [&](auto& element) {
         if (!element.form())
             inputs.append(element);

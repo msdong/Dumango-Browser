@@ -812,8 +812,11 @@ impl ImageDecoder {
         // 1. Signal [[codec implementation]] to abort any active decoding operation.
         // NB: The answer to a frame request in flight finds its decode gone and is dropped.
         // 2. For each decodePromise in [[pending decode promises]], reject it with exception and remove it.
-        let pending: Vec<PendingDecode> = self.pending.borrow_mut(vm).drain(..).collect();
-        for entry in pending {
+        // NB: Rejecting one allocates, and the page may hold none of the others, so the list has to keep them alive.
+        let pending = MarkedVec::new(vm);
+        pending.extend_from_slice(&self.pending.borrow());
+        self.pending.borrow_mut(vm).clear();
+        for entry in pending.values().iter() {
             reject_promise_with_exception(vm, entry.promise, exception());
         }
     }

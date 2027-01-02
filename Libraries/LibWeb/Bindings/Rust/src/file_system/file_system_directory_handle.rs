@@ -10,7 +10,7 @@ use core::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
 use ak::Utf16String;
-use libjs_rust::api::{Gc, PrimitiveString, Realm, Trace, Value};
+use libjs_rust::api::{Gc, MarkedVec, PrimitiveString, Realm, Trace, Value};
 
 use super::client::{Operation, Request, Status};
 use super::file_system_handle::{
@@ -176,11 +176,11 @@ impl FileSystemDirectoryHandle {
         let descendant = possible_descendant.path();
         let value = if descendant.len() >= path.len() && descendant[..path.len()] == path[..] {
             let vm = cx.vm();
-            let names: Vec<Value> = descendant[path.len()..]
-                .iter()
-                .map(|name| Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(name))))
-                .collect();
-            create_array_from_list(cx, &names)
+            let names = MarkedVec::new(vm);
+            for name in &descendant[path.len()..] {
+                names.push(Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(name))));
+            }
+            create_array_from_list(cx, &names.values())
         } else {
             Value::NULL
         };

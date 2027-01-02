@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 use core::ffi::c_void;
 
 use ak::Utf16String;
-use libjs_rust::api::{Gc, GcRefCell, Realm, Trace, Value, Vm};
+use libjs_rust::api::{Gc, GcRefCell, MarkedVec, Realm, Trace, Value, Vm};
 
 use crate::bindings::callback::CallbackFunction;
 use crate::bindings::conversions::BufferSource;
@@ -520,13 +520,16 @@ pub(crate) fn reset_with_exception<T: Decoder>(decoder: &T, vm: &Vm, name: &'sta
     // 6. For each promise in [[pending flush promises]]:
     //     1. Reject promise with exception.
     //     2. Remove promise from [[pending flush promises]].
-    let promises: Vec<WebIdlPromise> = core.pending_flushes.borrow_mut(vm).drain(..).collect();
+    // NB: Rejecting one allocates, and the page may hold none of the others, so the list has to keep them alive.
+    let promises = MarkedVec::new(vm);
+    promises.extend_from_slice(&core.pending_flushes.borrow());
+    core.pending_flushes.borrow_mut(vm).clear();
     core.pending_flush_ids.borrow_mut().clear();
     if !promises.is_empty() {
         let reason = exception_value(vm, core.realm, Exception::Dom(name, Utf16String::from_utf8(message)));
         with_temporary_execution_context(core.realm, || {
-            for promise in promises {
-                reject_promise(vm, promise, reason);
+            for promise in promises.values().iter() {
+                reject_promise(vm, *promise, reason);
             }
         });
     }

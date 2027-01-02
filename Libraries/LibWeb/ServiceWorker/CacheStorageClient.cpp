@@ -5,6 +5,7 @@
  */
 
 #include <AK/HashMap.h>
+#include <LibGC/RootVector.h>
 #include <LibWeb/ServiceWorker/CacheStorage.h>
 #include <LibWeb/ServiceWorker/CacheStorageClient.h>
 
@@ -43,34 +44,43 @@ void unregister_cache_storage(StorageAPI::StorageAreaId area_id, CacheStorage& s
         s_cache_storages_by_area->remove(storages);
 }
 
+// NB: Reading or writing caches allocates, which may collect another CacheStorage of the list, whose finalizer takes it
+//     out of the list. So nothing goes through the list itself while it calls into its entries.
+static GC::RootVector<GC::Ref<CacheStorage>> cache_storages_of_area(StorageAPI::StorageAreaId area_id)
+{
+    GC::RootVector<GC::Ref<CacheStorage>> result;
+    if (!s_cache_storages_by_area)
+        return result;
+    if (auto storages = s_cache_storages_by_area->find(area_id.value()); storages != s_cache_storages_by_area->end()) {
+        for (auto* storage : storages->value)
+            result.append(*storage);
+    }
+    return result;
+}
+
 void store_changed_caches_of_this_thread()
 {
     if (!s_cache_storages_by_area)
         return;
+    GC::RootVector<GC::Ref<CacheStorage>> all_storages;
     for (auto& [area, storages] : *s_cache_storages_by_area) {
         for (auto* storage : storages)
-            storage->store_changed_caches();
+            all_storages.append(*storage);
     }
+    for (auto& storage : all_storages)
+        storage->store_changed_caches();
 }
 
 void cache_storage_area_did_change(StorageAPI::StorageAreaId area_id, Optional<Utf16String> const& name, Optional<Utf16String> const& value)
 {
-    if (!s_cache_storages_by_area)
-        return;
-    if (auto storages = s_cache_storages_by_area->get(area_id.value()); storages.has_value()) {
-        for (auto* storage : *storages)
-            storage->apply_stored_change(name, value);
-    }
+    for (auto& storage : cache_storages_of_area(area_id))
+        storage->apply_stored_change(name, value);
 }
 
 void cache_storage_area_did_reset(StorageAPI::StorageAreaId area_id, Vector<Utf16String> const& names, Vector<Utf16String> const& values)
 {
-    if (!s_cache_storages_by_area)
-        return;
-    if (auto storages = s_cache_storages_by_area->get(area_id.value()); storages.has_value()) {
-        for (auto* storage : *storages)
-            storage->apply_stored_reset(names, values);
-    }
+    for (auto& storage : cache_storages_of_area(area_id))
+        storage->apply_stored_reset(names, values);
 }
 
 }

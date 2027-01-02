@@ -12,6 +12,11 @@
 
 namespace Web::HTML {
 
+void AddressField::visit_edges(GC::Cell::Visitor& visitor) const
+{
+    visitor.visit(input);
+}
+
 static constexpr Array address_field_kind_names {
     "name"sv,
     "given-name"sv,
@@ -168,9 +173,9 @@ Optional<AddressFieldKind> address_field_kind(HTMLInputElement const& input)
     return kind_from_identifier(input.attribute(AttributeNames::id).value_or({}).to_utf8());
 }
 
-static Vector<AddressField> address_fields_from(Vector<GC::Ref<HTMLInputElement>> const& inputs)
+static GC::RootVector<AddressField> address_fields_from(GC::RootVector<GC::Ref<HTMLInputElement>> const& inputs)
 {
-    Vector<AddressField> fields;
+    GC::RootVector<AddressField> fields;
     for (auto const& input : inputs) {
         if (input->type_state() == HTMLInputElement::TypeAttributeState::Password)
             return {};
@@ -182,9 +187,9 @@ static Vector<AddressField> address_fields_from(Vector<GC::Ref<HTMLInputElement>
     return fields;
 }
 
-Vector<AddressField> address_fields_around(HTMLInputElement& input)
+GC::RootVector<AddressField> address_fields_around(HTMLInputElement& input)
 {
-    Vector<GC::Ref<HTMLInputElement>> inputs;
+    GC::RootVector<GC::Ref<HTMLInputElement>> inputs;
     if (auto* form = input.form()) {
         for (auto const& element : form->get_submittable_elements()) {
             if (auto* control = as_if<HTMLInputElement>(*element))

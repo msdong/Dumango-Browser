@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // Resetting or closing a codec rejects its pending flushes, whose promises nothing else may refer to. Rejecting one
+    // allocates, so with this many there are collections before the last one had its turn.
+    asyncTest(async done => {
+        const count = 30000;
+        const rejectAll = async (name, codec, configuration, end) => {
+            codec.configure(configuration);
+            let aborted = 0;
+            await new Promise(resolve => {
+                const settled = e => {
+                    aborted += e?.name === "AbortError" ? 1 : 0;
+                    if (--remaining === 0) resolve();
+                };
+                let remaining = count;
+                for (let i = 0; i < count; ++i) codec.flush().then(settled, settled);
+                codec[end]();
+            });
+            println(`${name} ${end}: ${aborted} of ${count} flushes aborted, now ${codec.state}`);
+        };
+        const callbacks = { output: () => {}, error: () => {} };
+        const configuration = { codec: "pcm-s16", sampleRate: 8000, numberOfChannels: 1 };
+        await rejectAll("decoder", new AudioDecoder(callbacks), configuration, "reset");
+        await rejectAll("decoder", new AudioDecoder(callbacks), configuration, "close");
+        const encoding = { codec: "opus", sampleRate: 48000, numberOfChannels: 1 };
+        await rejectAll("encoder", new AudioEncoder(callbacks), encoding, "reset");
+        await rejectAll("encoder", new AudioEncoder(callbacks), encoding, "close");
+        done();
+    });
+</script>

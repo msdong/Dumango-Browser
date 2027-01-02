@@ -8,6 +8,7 @@
 #include <LibAudio/RecordStream.h>
 #include <LibAudio/SampleSpecification.h>
 #include <LibGC/Heap.h>
+#include <LibGC/RootVector.h>
 #include <LibGC/Weak.h>
 #include <LibJS/Runtime/Value.h>
 #include <LibWeb/Crypto/Crypto.h>
@@ -481,7 +482,10 @@ void MediaStreamTrack::notify_video_frame_observers()
 {
     if (!m_video_capture_session && m_video_frame_observers.is_empty())
         return;
-    auto observers = m_video_frame_observers;
+    // NB: An observer may remove others, which then only this list holds.
+    GC::RootVector<VideoFrameObserver> observers;
+    for (auto observer : m_video_frame_observers)
+        observers.append(observer);
     for (auto const& observer : observers)
         observer->function()();
 }

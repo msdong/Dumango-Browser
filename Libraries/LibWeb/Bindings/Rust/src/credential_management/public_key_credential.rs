@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 use ak::Utf16String;
 use libjs_rust::api::{
     Array, ArrayBuffer, ArrayBufferShared, EmbedderCell, EmbedderClass, EmbedderValue, ErrorKind, ErrorType, Gc, GcRefCell,
-    NativeFunction, Object, PrimitiveString, Throw, PropertyKey, PropertyKind, Realm, ThrowCompletionOr, Trace, Value, Vm,
+    MarkedVec, NativeFunction, Object, PrimitiveString, Throw, PropertyKey, PropertyKind, Realm, ThrowCompletionOr, Trace, Value, Vm,
 };
 
 use super::authenticator_assertion_response::AuthenticatorAssertionResponse;
@@ -248,8 +248,11 @@ impl PublicKeyCredential {
             AnyAuthenticatorResponse::AuthenticatorAttestationResponse(attestation) => {
                 set(response, "clientDataJSON", encoded(attestation.parent().client_data_json(cx)?)?)?;
                 set(response, "authenticatorData", encoded(attestation.get_authenticator_data(cx)?)?)?;
-                let transports: Vec<Value> = attestation.get_transports(cx)?.iter().map(|transport| Value::from_string(PrimitiveString::create(vm, transport.clone()))).collect();
-                set(response, "transports", Value::from_object(Array::create_from(vm, realm, &transports).upcast::<Object>()))?;
+                let transports = MarkedVec::new(vm);
+                for transport in attestation.get_transports(cx)?.iter() {
+                    transports.push(Value::from_string(PrimitiveString::create(vm, transport.clone())));
+                }
+                set(response, "transports", Value::from_object(Array::create_from(vm, realm, &transports.values()).upcast::<Object>()))?;
                 if let Some(public_key) = attestation.get_public_key(cx)? {
                     set(response, "publicKey", encoded(public_key)?)?;
                 }
@@ -523,12 +526,13 @@ fn parse_options_from_json(
             JsonMember::Bytes => bytes(member)?,
             JsonMember::User => with_bytes_id(member, &["id", "name", "displayName"])?,
             JsonMember::Descriptors => {
-                let entries = sequence_from_js(vm, member, Vec::new(), Ok)?;
-                let mut converted = Vec::with_capacity(entries.len());
-                for entry in entries {
-                    converted.push(with_bytes_id(entry, &["id", "type"])?);
+                // NB: Reading the members of an entry runs script, so both lists have to keep their values alive.
+                let entries = sequence_from_js(vm, member, MarkedVec::new(vm), Ok)?;
+                let converted = MarkedVec::with_capacity(vm, entries.len());
+                for entry in entries.values().iter() {
+                    converted.push(with_bytes_id(*entry, &["id", "type"])?);
                 }
-                Value::from_object(Array::create_from(vm, realm, &converted).upcast::<Object>())
+                Value::from_object(Array::create_from(vm, realm, &converted.values()).upcast::<Object>())
             },
         };
         result.create_data_property(vm, &key, converted, None, None)?;
@@ -574,8 +578,10 @@ fn signal_credential_change(cx: &CallContext, options: Value, dictionary_name: &
                 },
                 SignalMember::Base64Url => decodes(member)?,
                 SignalMember::Base64UrlSequence => {
-                    for entry in sequence_from_js(vm, member, Vec::new(), Ok)? {
-                        decodes(entry)?;
+                    // NB: Converting an entry to a string runs script, so the list has to keep its values alive.
+                    let entries = sequence_from_js(vm, member, MarkedVec::new(vm), Ok)?;
+                    for entry in entries.values().iter() {
+                        decodes(*entry)?;
                     }
                 },
             }

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // Reading the credentials of the options runs the page's getters. A collection in one of them must leave alone what
+    // was read and converted before, which nothing but the conversion still refers to.
+    test(() => {
+        const count = 60;
+        const fillFreedMemory = () => Array.from({ length: 500 }, (_, i) => ({ ["filler" + i]: new ArrayBuffer(8) }));
+        const descriptors = function* () {
+            for (let i = 0; i < count; ++i) {
+                yield {
+                    get id() {
+                        internals.gc();
+                        fillFreedMemory();
+                        return btoa("credential " + String(i).padStart(4, "0")).replaceAll("=", "");
+                    },
+                    type: "public-key",
+                };
+            }
+        };
+        const check = (name, list) => {
+            const ids = list.map(entry => new TextDecoder().decode(entry.id));
+            const expected = Array.from({ length: count }, (_, i) => "credential " + String(i).padStart(4, "0"));
+            println(`${name}: ${list.length} entries, as expected: ${ids.join() === expected.join()}`);
+        };
+
+        const creation = PublicKeyCredential.parseCreationOptionsFromJSON({
+            rp: { name: "Example" },
+            user: { id: "AAAA", name: "name", displayName: "Name" },
+            challenge: "AAAA",
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            excludeCredentials: { [Symbol.iterator]: descriptors },
+        });
+        check("excludeCredentials", creation.excludeCredentials);
+
+        const request = PublicKeyCredential.parseRequestOptionsFromJSON({
+            challenge: "AAAA",
+            allowCredentials: { [Symbol.iterator]: descriptors },
+        });
+        check("allowCredentials", request.allowCredentials);
+    });
+</script>

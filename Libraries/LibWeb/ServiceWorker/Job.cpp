@@ -235,7 +235,7 @@ public:
     }
 
     Registration& registration() const { return *m_registration; }
-    ServiceWorkerRecord* newest_worker() const { return m_newest_worker; }
+    ServiceWorkerRecord* newest_worker() const { return m_newest_worker.ptr(); }
 
     OrderedHashMap<URL::URL, GC::Ref<Fetch::Infrastructure::ResponseView>>& updated_resource_map() { return m_map; }
     bool has_updated_resources() const { return m_has_updated_resources; }
@@ -263,9 +263,10 @@ private:
     }
 
     // NB: The registration and the newest worker are not GC-allocated. The fetch callbacks of the Update algorithm
-    //     reach them through this state.
+    //     reach them through this state. Another process may replace the registration's worker while the scripts are
+    //     fetched (see Registration::apply_stored_change()), so the state keeps the worker alive itself.
     NonnullRefPtr<Registration> m_registration;
-    ServiceWorkerRecord* m_newest_worker { nullptr };
+    RefPtr<ServiceWorkerRecord> m_newest_worker;
     OrderedHashMap<URL::URL, GC::Ref<Fetch::Infrastructure::ResponseView>> m_map;
     bool m_has_updated_resources { false };
     Optional<String> m_script_digest;
@@ -1189,7 +1190,7 @@ static void notify_controller_change(HTML::EnvironmentSettingsObject& client)
 template<typename Callback>
 static void for_each_window_client(StorageAPI::StorageKey const& storage_key, Callback callback)
 {
-    Vector<GC::Ref<HTML::EnvironmentSettingsObject>> clients;
+    GC::RootVector<GC::Ref<HTML::EnvironmentSettingsObject>> clients;
     HTML::current_event_loop().for_each_environment_settings_object([&](HTML::EnvironmentSettingsObject& client) {
         if (!client.execution_ready || client.discarded() || !HTML::window_from_global_object(client.global_object()))
             return;
@@ -1832,7 +1833,7 @@ void try_activate_registration(Registration& registration)
 
 void abandon_jobs_of_destroyed_client(HTML::EnvironmentSettingsObject& client)
 {
-    Vector<GC::Ref<Job>> abandoned;
+    GC::RootVector<GC::Ref<Job>> abandoned;
     for (auto& [scope, job_queue] : scope_to_job_queue_map()) {
         if (job_queue->is_empty())
             continue;

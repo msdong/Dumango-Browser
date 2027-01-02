@@ -5,6 +5,7 @@
  */
 
 #include <LibGC/Heap.h>
+#include <LibGC/RootVector.h>
 #include <LibJS/Runtime/Array.h>
 #include <LibJS/Runtime/ArrayBuffer.h>
 #include <LibWeb/Bindings/Wrappable.h>
@@ -86,14 +87,16 @@ void Cache::match(JS::Realm& realm, Fetch::RequestInfo request, CacheQueryOption
                 HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
 
                 // 1. If responses is an empty array, then:
-                if (auto& responses = value.as<JS::Array>(); responses.indexed_array_like_size() == 0) {
+                // NB: A page that defines "then" for all arrays can put anything else in the place of the array.
+                auto responses = value.as_if<JS::Array>();
+                if (!responses || responses->indexed_array_like_size() == 0) {
                     // 1. Resolve promise with undefined.
                     WebIDL::resolve_promise(promise);
                 }
                 // 2. Else:
                 else {
                     // 1. Resolve promise with the first element of responses.
-                    auto first_element = TRY(responses.get(0));
+                    auto first_element = TRY(responses->get(0));
                     WebIDL::resolve_promise(promise, first_element);
                 }
 
@@ -278,7 +281,7 @@ static void read_batch_bodies(JS::Realm& realm, GC::Ref<GC::HeapVector<GC::Ref<C
     auto reading = adopt_ref(*new BatchBodyReading);
     reading->room = room;
 
-    Vector<GC::Ref<CacheBatchOperation>> to_read;
+    GC::RootVector<GC::Ref<CacheBatchOperation>> to_read;
     for (auto operation : operations->elements()) {
         if (operation->type != CacheBatchOperation::Type::Put || !operation->response || operation->body_bytes.has_value())
             continue;
@@ -483,24 +486,23 @@ void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests,
     }
 
     // 6. Let p be the result of getting a promise to wait for all of responsePromises.
-    auto wait_for_responses_promise = WebIDL::get_promise_for_wait_for_all(realm, response_promises->elements());
+    // NB: There is no p: resolving a promise with the array of responses would look up "then" on it, which a page can
+    //     define for all arrays, and hand the page responses that are no JavaScript objects.
 
     // 7. Return the result of reacting to p with a fulfillment handler that, when called with argument responses, performs the following substeps:
-    WebIDL::react_to_promise(wait_for_responses_promise,
-        GC::create_function(GC::Heap::the(), GC::captures(*this, realm, move(request_list), promise, fetch_controllers, abort_state), [](auto& self, auto& realm, auto& request_list, auto& promise, auto& fetch_controllers, auto& abort_state, JS::Value result) -> WebIDL::ExceptionOr<JS::Value> {
+    WebIDL::wait_for_all(realm, response_promises->elements(),
+        GC::create_function(GC::Heap::the(), GC::captures(*this, realm, move(request_list), promise, fetch_controllers, abort_state), [](auto& self, auto& realm, auto& request_list, auto& promise, auto& fetch_controllers, auto& abort_state, Vector<JS::Value> const& responses) {
             if (abort_state->aborted)
-                return JS::js_undefined();
+                return;
             HTML::TemporaryExecutionContext context { realm };
-            auto& responses = result.as<JS::Array>();
 
             // 1. Let operations be an empty list.
             auto operations = GC::Heap::the().allocate<GC::HeapVector<GC::Ref<CacheBatchOperation>>>();
 
             // 2. Let index be zero.
             // 3. For each response in responses:
-            for (size_t index = 0; index < responses.indexed_array_like_size(); ++index) {
-                auto response_value = TRY(responses.get(index));
-                auto& response = as<Fetch::Infrastructure::ResponseView>(response_value.as_cell());
+            for (size_t index = 0; index < responses.size(); ++index) {
+                auto& response = as<Fetch::Infrastructure::ResponseView>(responses[index].as_cell());
 
                 // 1. Let operation be a cache batch operation.
                 auto operation = GC::Heap::the().allocate<CacheBatchOperation>(
@@ -535,11 +537,9 @@ void Cache::add_all(JS::Realm& realm, ReadonlySpan<Fetch::RequestInfo> requests,
                 self.run_batch_and_settle(realm, operations, promise);
             });
             read_batch_bodies(realm, operations, self.room_in_caches(), on_bodies_read);
-            return JS::js_undefined();
         }),
-        GC::create_function(GC::Heap::the(), GC::captures(promise), [](auto& promise, JS::Value reason) -> WebIDL::ExceptionOr<JS::Value> {
+        GC::create_function(GC::Heap::the(), GC::captures(promise), [](auto& promise, JS::Value reason) {
             WebIDL::reject_promise(promise, reason);
-            return JS::js_undefined();
         }));
 }
 

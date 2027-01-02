@@ -8,8 +8,9 @@
 
 #include <AK/Optional.h>
 #include <AK/StringView.h>
-#include <AK/Vector.h>
+#include <LibGC/Cell.h>
 #include <LibGC/Ptr.h>
+#include <LibGC/RootVector.h>
 #include <LibWeb/Forward.h>
 
 namespace Web::HTML {
@@ -31,6 +32,8 @@ enum class AddressFieldKind : u8 {
 struct AddressField {
     GC::Ref<HTMLInputElement> input;
     AddressFieldKind kind;
+
+    void visit_edges(GC::Cell::Visitor&) const;
 };
 
 // The kind of the field, by its autocomplete tokens or else by its name and ID, or none for a field that asks for
@@ -41,6 +44,6 @@ Optional<AddressFieldKind> address_field_kind_from_name(StringView);
 
 // The address fields of the input's form, or of the inputs without a form in its document. A form with a password
 // field signs in or creates an account, which the password manager looks after, and has none.
-Vector<AddressField> address_fields_around(HTMLInputElement&);
+GC::RootVector<AddressField> address_fields_around(HTMLInputElement&);
 
 }

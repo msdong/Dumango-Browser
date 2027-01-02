@@ -1,0 +1,2 @@
+All know their script: true
+All are redundant: true

@@ -1,0 +1,41 @@
+<!doctype html>
+<script src="../include.js"></script>
+<script>
+    // A page sees every array that a promise is resolved with through a "then" it gives all arrays. The responses that
+    // Cache.addAll() waits for are the browser's own and must not reach the page that way.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const urls = [];
+        for (let i = 0; i < 3; ++i) {
+            urls.push(
+                await server.createEcho("GET", `/cache-responses-${uniqueID()}`, {
+                    status: 200,
+                    headers: { "Access-Control-Allow-Origin": "*" },
+                    body: `body ${i}`,
+                })
+            );
+        }
+        const cache = await caches.open(`cache-responses-${uniqueID()}`);
+
+        const seen = [];
+        Object.defineProperty(Array.prototype, "then", {
+            configurable: true,
+            get() {
+                seen.push([...this].map(value => Object.prototype.toString.call(value)).join());
+                return undefined;
+            },
+        });
+        await cache.addAll(urls);
+        println(`Arrays seen while adding: ${seen.length}`);
+
+        // What match() waits for are ordinary Response objects, which the page may even exchange.
+        Object.defineProperty(Array.prototype, "then", {
+            configurable: true,
+            value: resolve => resolve("something else"),
+        });
+        println(`Match with an exchanged result: ${await cache.match(urls[0])}`);
+
+        delete Array.prototype.then;
+        for (const url of urls) println(await (await cache.match(url)).text());
+    });
+</script>

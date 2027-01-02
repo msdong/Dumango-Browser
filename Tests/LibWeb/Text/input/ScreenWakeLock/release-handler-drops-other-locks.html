@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<body></body>
+<script>
+    // Each lock that ends with its document fires an event, whose handler may release and forget the other locks.
+    promiseTest(async () => {
+        const frame = document.createElement("iframe");
+        document.body.append(frame);
+        let locks = [];
+        for (let i = 0; i < 20; ++i)
+            locks.push(await frame.contentWindow.navigator.wakeLock.request("screen"));
+        let events = 0;
+        locks[0].onrelease = () => {
+            ++events;
+            for (const lock of locks.slice(1))
+                lock.release();
+            locks = [];
+            for (let i = 0; i < 5; ++i)
+                internals.gc();
+        };
+        frame.remove();
+        for (let i = 0; i < 5; ++i)
+            await new Promise(resolve => setTimeout(resolve, 10));
+        println(`events: ${events}`);
+    });
+</script>

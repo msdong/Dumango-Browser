@@ -5,6 +5,7 @@
  */
 
 #include <LibGC/Heap.h>
+#include <LibGC/RootVector.h>
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/DOM/Document.h>
@@ -169,7 +170,10 @@ void WakeLock::release_a_wake_lock(WakeLockSentinel& lock)
 void WakeLock::release_all_locks()
 {
     // For each lock in document.[[ActiveLocks]]["screen"]: Run release a wake lock with document, lock, and "screen".
-    auto locks = m_active_screen_locks;
+    // NB: The event of one lock runs script of the page, which may release and drop the locks that are still to come.
+    GC::RootVector<GC::Ref<WakeLockSentinel>> locks;
+    for (auto lock : m_active_screen_locks)
+        locks.append(lock);
     for (auto& lock : locks)
         release_a_wake_lock(*lock);
     m_platform_lock.clear();

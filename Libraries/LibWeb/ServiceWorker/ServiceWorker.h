@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/RefPtr.h>
 #include <LibWeb/Bindings/ServiceWorker.h>
 #include <LibWeb/DOM/EventTarget.h>
 
@@ -49,7 +50,8 @@ private:
 
     ServiceWorkerState m_state { ServiceWorkerState::Parsed };
     GC::Ptr<HTML::EnvironmentSettingsObject> m_environment;
-    ServiceWorkerRecord* m_service_worker_record;
+    // NB: A script can keep this object longer than any registration keeps the service worker.
+    RefPtr<ServiceWorkerRecord> m_service_worker_record;
 };
 
 }

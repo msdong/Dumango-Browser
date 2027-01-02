@@ -1,0 +1,40 @@
+<!doctype html>
+<script src="../include.js"></script>
+<script>
+    // A script may keep the ServiceWorker object of a worker that no registration has anymore. The object still answers
+    // for its worker then, and a message to that worker goes nowhere.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const scope = server.echoURL(`/worker-object-outlives/${uniqueID()}/`);
+        const scriptURL = await server.createEcho("GET", `/worker-object-outlives-${uniqueID()}.js`, {
+            status: 200,
+            headers: { "Content-Type": "text/javascript", "Cache-Control": "no-store" },
+            body: "self.ready = true;",
+        });
+
+        const workers = [];
+        for (let i = 0; i < 5; ++i) {
+            let registration = await navigator.serviceWorker.register(scriptURL, { scope });
+            while (registration.active?.state !== "activated")
+                await timeout(10);
+            workers.push(registration.active);
+            await registration.unregister();
+            registration = null;
+        }
+        while (workers.some(worker => worker.state !== "redundant"))
+            await timeout(10);
+
+        // NB: Give freed memory a chance to be used for something else.
+        internals.gc();
+        const filler = [];
+        for (let i = 0; i < 2000; ++i)
+            filler.push(new URL(`https://filler.example/${"x".repeat(i % 200)}`));
+        await timeout(0);
+        internals.gc();
+
+        println(`All know their script: ${workers.every(worker => worker.scriptURL === scriptURL)}`);
+        for (const worker of workers)
+            worker.postMessage("hello");
+        println(`All are redundant: ${workers.every(worker => worker.state === "redundant")}`);
+    });
+</script>
