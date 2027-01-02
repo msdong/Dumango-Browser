@@ -86,6 +86,11 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   connection fails if the server chooses a protocol or an extension the page did not ask for, or none although the page
   asked for one. Protocol names with separators such as `,` or `/` are refused.
 
+### Your data: settings survive a crash while they are saved
+- Settings, passwords, passkeys, permissions, the reading list and other files of the profile were overwritten in place. A
+  crash or a full disk at that moment could leave an empty or cut-off file. The new contents now replace the old ones in
+  one step.
+
 ### Location: no more missing answers and no more crash
 - Linux: a website that asked for the location again right after it stopped watching it could crash the browser. Each
   use of the system's location service now has a connection of its own.

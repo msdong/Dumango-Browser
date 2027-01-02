@@ -116,6 +116,15 @@ ErrorOr<JsonObject> read_json_file(ByteString const& path)
     return move(json.as_object());
 }
 
+static ErrorOr<void> write_private_file(ByteString const& path, StringView contents)
+{
+    auto file = TRY(Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate, 0600));
+#if !defined(AK_OS_WINDOWS)
+    (void)Core::System::fchmod(file->fd(), 0600);
+#endif
+    return file->write_until_depleted(contents);
+}
+
 ErrorOr<void> write_json_file(ByteString const& path, JsonValue const& value)
 {
     auto directory = LexicalPath { path }.parent();
@@ -123,12 +132,27 @@ ErrorOr<void> write_json_file(ByteString const& path, JsonValue const& value)
     //     system reads. A file written by an older version gets the same permissions.
     TRY(Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes, 0700));
 
-    auto file = TRY(Core::File::open(path, Core::File::OpenMode::Write, 0600));
-#if !defined(AK_OS_WINDOWS)
-    (void)Core::System::fchmod(file->fd(), 0600);
-#endif
-    TRY(file->write_until_depleted(value.serialized()));
+    // NB: The new contents take the place of the old ones in one step, so that the user loses nothing if the browser
+    //     ends or the disk is full halfway through. A link stays a link to the file it names.
+    auto target = path;
+    if (auto real_path = FileSystem::real_path(path); !real_path.is_error())
+        target = real_path.release_value();
+    auto temporary_path = ByteString::formatted("{}.tmp", target);
+    auto contents = value.serialized();
 
+    if (auto written = write_private_file(temporary_path, contents); written.is_error()) {
+        // NB: Where nothing was created, the folder may not allow new files while the file itself can be written.
+        if (!FileSystem::exists(temporary_path) && FileSystem::exists(target))
+            return write_private_file(target, contents);
+        (void)FileSystem::remove(temporary_path, FileSystem::RecursionMode::Disallowed);
+        return written.release_error();
+    }
+    if (Core::System::rename(temporary_path, target).is_error()) {
+        // NB: Another program, such as a virus scanner on Windows, may hold on to the old file.
+        auto written = write_private_file(target, contents);
+        (void)FileSystem::remove(temporary_path, FileSystem::RecursionMode::Disallowed);
+        return written;
+    }
     return {};
 }
 

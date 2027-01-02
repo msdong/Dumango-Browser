@@ -145,6 +145,7 @@ set(TEST_SOURCES
     TestHistoryStore.cpp
     TestHSTSStore.cpp
     TestImageCursorPolicy.cpp
+    TestJsonFile.cpp
     TestLingeringIndicator.cpp
     TestLocationSource.cpp
     TestMediaSessionCoordinator.cpp

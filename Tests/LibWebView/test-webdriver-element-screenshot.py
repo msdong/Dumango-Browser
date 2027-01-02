@@ -64,6 +64,11 @@ image.src = "data:image/png;base64," + data;
 """
 
 
+def is_color(pixel, expected):
+    # The fingerprinting protection changes some of the pixels a page reads back from a canvas by one.
+    return all(abs(value - wanted) <= 1 for value, wanted in zip(pixel, expected, strict=True))
+
+
 def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -102,9 +107,9 @@ def main():
             )
             assert result is not None, "The element screenshot isn't a decodable PNG"
             red, white = [255, 0, 0, 255], [255, 255, 255, 255]
-            assert result["colors"][0] == red, f"Top-left pixel isn't the element: {result}"
-            assert result["colors"][1] == red, f"The element's bottom-right pixel isn't red: {result}"
-            assert result["colors"][2] == white, f"The pixel past the element isn't the page: {result}"
+            assert is_color(result["colors"][0], red), f"Top-left pixel isn't the element: {result}"
+            assert is_color(result["colors"][1], red), f"The element's bottom-right pixel isn't red: {result}"
+            assert is_color(result["colors"][2], white), f"The pixel past the element isn't the page: {result}"
             print("PASS: the element screenshot starts at the element")
 
             # An element that starts above the viewport has nothing drawn for the rows above it.
@@ -115,7 +120,7 @@ def main():
             )
             assert result is not None, "The offscreen element's screenshot isn't a decodable PNG"
             assert result["colors"][0][3] == 0, f"The rows above the viewport aren't transparent: {result}"
-            assert result["colors"][1] == red, f"The element's first visible row isn't red: {result}"
+            assert is_color(result["colors"][1], red), f"The element's first visible row isn't red: {result}"
             print("PASS: the part of an element outside the viewport is transparent")
 
             # On a scrolled page, an element is found where the viewport shows it.
