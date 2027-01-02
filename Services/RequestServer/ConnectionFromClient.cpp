@@ -1379,6 +1379,11 @@ void ConnectionFromClient::open_websocket(u64 websocket_id, u64 originating_page
     impl->set_performance_origin(client_id(), originating_page_id);
     auto connection = WebSocket::WebSocket::create(move(connection_info), move(impl));
 
+    // NB: This comes before on_open, so the client knows the subprotocol when it hears of the connection.
+    connection->on_subprotocol = [self = weak_self, websocket_id](ByteString subprotocol) {
+        if (auto strong_self = self.strong_ref())
+            strong_self->async_websocket_subprotocol(websocket_id, move(subprotocol));
+    };
     connection->on_open = [self = weak_self, websocket_id]() {
         if (auto strong_self = self.strong_ref())
             strong_self->async_websocket_connected(websocket_id);

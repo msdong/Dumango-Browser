@@ -108,7 +108,7 @@ WebIDL::ExceptionOr<GC::Ref<WebSocket>> WebSocket::create(HTML::WindowOrWorkerGl
         if (i < sorted_protocols.size() - 1 && protocol == sorted_protocols[i + 1])
             return WebIDL::SyntaxError::create("Found a duplicate protocol name in the specified list"_utf16);
         for (auto code_point : protocol.utf16_view()) {
-            if (code_point < '\x21' || code_point > '\x7E')
+            if (code_point < '\x21' || code_point > '\x7E' || "()<>@,;:\\\"/[]?={}"sv.contains(static_cast<char>(code_point)))
                 return WebIDL::SyntaxError::create("Found invalid character in subprotocol name"_utf16);
         }
     }

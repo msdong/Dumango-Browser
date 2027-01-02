@@ -98,6 +98,11 @@ void WebSocket::start()
             });
             m_opening_handshake_timer->start();
         } else {
+            auto protector = NonnullRefPtr { *this };
+            if (!process_server_handshake()) {
+                fail_connection(to_underlying(CloseStatusCode::AbnormalClosure), Error::ConnectionUpgradeFailed, "The server's handshake does not match the client's");
+                return;
+            }
             set_state(WebSocket::InternalState::Open);
             notify_open();
         }
@@ -136,6 +141,44 @@ ReadyState WebSocket::ready_state()
 ByteString WebSocket::subprotocol_in_use()
 {
     return m_subprotocol_in_use;
+}
+
+// https://datatracker.ietf.org/doc/html/rfc6455#section-4.1
+// The checks of the server's response that the connection doesn't make itself.
+bool WebSocket::process_server_handshake()
+{
+    // 5. If the response includes a |Sec-WebSocket-Extensions| header field and this header field indicates the use of an
+    //    extension that was not present in the client's handshake (the server has indicated an extension not requested by
+    //    the client), the client MUST _Fail the WebSocket Connection_.
+    for (auto const& header : m_impl->negotiated_extensions()) {
+        for (auto const& extension : header.split(',')) {
+            auto name_of = [](StringView value) { return value.substring_view(0, value.find(';').value_or(value.length())).trim_whitespace(); };
+            auto was_requested = any_of(m_connection.extensions(), [&](auto const& requested) { return name_of(requested).equals_ignoring_ascii_case(name_of(extension)); });
+            if (!was_requested)
+                return false;
+        }
+    }
+
+    // 6. If the response includes a |Sec-WebSocket-Protocol| header field and this header field indicates the use of a
+    //    subprotocol that was not present in the client's handshake (the server has indicated a subprotocol not
+    //    requested by the client), the client MUST _Fail the WebSocket Connection_.
+    auto subprotocols = m_impl->negotiated_subprotocols();
+
+    // https://websockets.spec.whatwg.org/#concept-websocket-establish
+    // If protocols is not the empty list and extracting header list values given `Sec-WebSocket-Protocol` and response's
+    // header list results in null, failure, or the empty byte sequence, then fail the WebSocket connection.
+    // NOTE: This is different from the check on this header defined by The WebSocket Protocol. That only covers a
+    //       subprotocol not requested by the client. This covers a subprotocol requested by the client, but not
+    //       acknowledged by the server.
+    if (subprotocols.is_empty())
+        return m_connection.protocols().is_empty();
+    if (subprotocols.size() != 1 || !m_connection.protocols().contains_slow(subprotocols.first()))
+        return false;
+
+    m_subprotocol_in_use = subprotocols.first();
+    if (on_subprotocol)
+        on_subprotocol(m_subprotocol_in_use);
+    return true;
 }
 
 void WebSocket::send(Message const& message)

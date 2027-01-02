@@ -69,7 +69,11 @@ void WebSocketImplCurl::connect(WebSocket::ConnectionInfo const& info)
     set_option(CURLOPT_WS_OPTIONS, CURLWS_RAW_MODE);
     set_option(CURLOPT_CONNECT_ONLY, 2); // WebSocket mode
 
-    // FIXME: Add a header function to validate the Sec-WebSocket headers that curl currently doesn't validate
+    // NB: curl checks the status, |Upgrade|, |Connection| and |Sec-WebSocket-Accept| of the server's handshake, but leaves
+    //     the negotiated subprotocol and extensions to us.
+    set_option(CURLOPT_HEADERFUNCTION, &WebSocketImplCurl::on_header_received);
+    set_option(CURLOPT_HEADERDATA, this);
+    set_option(CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
 
     auto const& url = info.url();
 
@@ -300,8 +304,31 @@ void WebSocketImplCurl::add_network_usage(u64 download_bytes, u64 upload_bytes) 
     Request::add_network_usage(usage);
 }
 
+size_t WebSocketImplCurl::on_header_received(void* buffer, size_t size, size_t nmemb, void* user_data)
+{
+    auto& self = *static_cast<WebSocketImplCurl*>(user_data);
+    StringView line { static_cast<char const*>(buffer), size * nmemb };
+
+    // Each response starts with its status line. Only the headers of the last one count.
+    if (line.starts_with("HTTP/"sv)) {
+        self.m_negotiated_subprotocols.clear();
+        self.m_negotiated_extensions.clear();
+    } else if (auto colon = line.find(':'); colon.has_value()) {
+        auto name = line.substring_view(0, *colon);
+        auto value = line.substring_view(*colon + 1).trim_whitespace();
+        if (name.equals_ignoring_ascii_case("Sec-WebSocket-Protocol"sv))
+            self.m_negotiated_subprotocols.append(value);
+        else if (name.equals_ignoring_ascii_case("Sec-WebSocket-Extensions"sv))
+            self.m_negotiated_extensions.append(value);
+    }
+
+    return size * nmemb;
+}
+
 bool WebSocketImplCurl::did_connect()
 {
+    NonnullRefPtr protector { *this };
+
     // NB: curl can finish the transfer successfully when the server closes the connection without sending a response
     //     to the opening handshake. Only a 101 response completes the handshake.
     long response_code = 0;
@@ -329,6 +356,10 @@ bool WebSocketImplCurl::did_connect()
     };
 
     on_connected();
+
+    // The server's handshake may have been turned down.
+    if (!m_easy_handle || !on_ready_to_read)
+        return true;
 
     // There may be data waiting for us already (e.g. if the server sends us data immediately upon opening a WebSocket),
     // so try reading immediately.

@@ -25,6 +25,11 @@ public:
     virtual bool eof() = 0;
     virtual void discard_connection() = 0;
 
+    // What the server answered the client's opening handshake with, one entry for each header field. Known from
+    // on_connected on, and empty for a connection that leaves the handshake to WebSocket.
+    virtual Vector<ByteString> negotiated_subprotocols() const { return {}; }
+    virtual Vector<ByteString> negotiated_extensions() const { return {}; }
+
     Function<void()> on_connected;
     Function<void()> on_connection_error;
     Function<void()> on_ready_to_read;

@@ -113,6 +113,7 @@ private:
     void drain_read();
 
     void read_client_handshake();
+    bool process_server_handshake();
     void reject_client_handshake(StringView status);
 
     ErrorOr<void> read_frame();

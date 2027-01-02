@@ -35,11 +35,15 @@ public:
     virtual bool send(ReadonlyBytes) override;
     virtual bool eof() override;
     virtual void discard_connection() override;
+    virtual Vector<ByteString> negotiated_subprotocols() const override { return m_negotiated_subprotocols; }
+    virtual Vector<ByteString> negotiated_extensions() const override { return m_negotiated_extensions; }
 
     bool did_connect();
 
 private:
     WebSocketImplCurl(CURLM*, IsPrivate);
+
+    static size_t on_header_received(void* buffer, size_t size, size_t nmemb, void* user_data);
 
     void read_from_socket();
     bool flush_pending_write_buffer();
@@ -54,6 +58,8 @@ private:
     RefPtr<Core::Notifier> m_write_notifier;
     RefPtr<Core::Notifier> m_error_notifier;
     Vector<curl_slist*> m_curl_string_lists;
+    Vector<ByteString> m_negotiated_subprotocols;
+    Vector<ByteString> m_negotiated_extensions;
     AllocatingMemoryStream m_read_buffer;
     ByteBuffer m_pending_write_buffer;
     size_t m_pending_write_buffer_offset { 0 };

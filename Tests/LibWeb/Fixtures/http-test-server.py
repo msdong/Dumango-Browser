@@ -46,6 +46,8 @@ Endpoints:
     - GET /reflect-websocket-cookie with an "Upgrade: websocket" header: As above, but first sends the
       handshake's Cookie header (or an empty string) as a text frame.
     - GET /reflect-websocket-accept-language does the same for the handshake's Accept-Language header.
+    - GET <any path>?answer-protocol=<value> or ?answer-extensions=<value> with an "Upgrade: websocket" header: Adds
+      a Sec-WebSocket-Protocol or Sec-WebSocket-Extensions header to the handshake.
     - GET /websocket-close-without-response with an "Upgrade: websocket" header: Closes the connection without
       responding to the handshake.
     - GET /recorded-request-count/<echo path>: Responds with the number of requests the server has seen at <echo path>,
@@ -109,14 +111,15 @@ stalled_tls_connection_count = 0
 WEBSOCKET_ACCEPT_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
-def websocket_handshake_response(key):
+def websocket_handshake_response(key, extra_headers=()):
     accept = base64.b64encode(hashlib.sha1((key + WEBSOCKET_ACCEPT_GUID).encode("utf-8")).digest()).decode("ascii")
     return (
         "HTTP/1.1 101 Switching Protocols\r\n"
         "Upgrade: websocket\r\n"
         "Connection: Upgrade\r\n"
         f"Sec-WebSocket-Accept: {accept}\r\n"
-        "\r\n"
+        + "".join(f"{name}: {value}\r\n" for name, value in extra_headers)
+        + "\r\n"
     ).encode("ascii")
 
 
@@ -803,14 +806,16 @@ class TestHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # We now own the raw socket; stop the HTTP handler from parsing another request on it.
         self.close_connection = True
-        self.connection.sendall(websocket_handshake_response(key))
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        extra_headers = [("Sec-WebSocket-Protocol", value) for value in query.get("answer-protocol", [])]
+        extra_headers += [("Sec-WebSocket-Extensions", value) for value in query.get("answer-extensions", [])]
+        self.connection.sendall(websocket_handshake_response(key, extra_headers))
 
         if self.path == "/reflect-websocket-cookie":
             self._send_websocket_frame(self.headers.get("Cookie", "").encode("utf-8"))
         elif self.path == "/reflect-websocket-accept-language":
             self._send_websocket_frame(self.headers.get("Accept-Language", "").encode("utf-8"))
 
-        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         if "send-binary" in query:
             payload = bytearray(int(query["send-binary"][0]))
             payload[0] = 1

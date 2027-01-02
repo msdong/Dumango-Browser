@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        const connect = (query, protocols) => new Promise(resolve => {
+            const socket = new WebSocket(`${httpTestServer().baseURL}/negotiate?${query}`, protocols);
+            socket.onopen = () => {
+                resolve(`open, protocol "${socket.protocol}"`);
+                socket.close();
+            };
+            socket.onerror = () => resolve(`failed, protocol "${socket.protocol}"`);
+        });
+
+        println(`none asked, none answered: ${await connect("", [])}`);
+        println(`second of two answered: ${await connect("answer-protocol=b", ["a", "b"])}`);
+        println(`none answered: ${await connect("", ["a"])}`);
+        println(`another answered: ${await connect("answer-protocol=b", ["a"])}`);
+        println(`other case answered: ${await connect("answer-protocol=A", ["a"])}`);
+        println(`none asked, one answered: ${await connect("answer-protocol=a", [])}`);
+        println(`answered twice: ${await connect("answer-protocol=a&answer-protocol=a", ["a"])}`);
+        println(`unrequested extension: ${await connect("answer-extensions=permessage-deflate", [])}`);
+
+        for (const protocol of ["a,b", "a/b", "a b", ""]) {
+            try {
+                new WebSocket(httpTestServer().baseURL, protocol);
+                println(`FAIL: "${protocol}" is allowed`);
+            } catch (error) {
+                println(`"${protocol}": ${error.name}`);
+            }
+        }
+    });
+</script>

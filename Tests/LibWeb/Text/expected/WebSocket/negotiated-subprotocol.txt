@@ -1,0 +1,12 @@
+none asked, none answered: open, protocol ""
+second of two answered: open, protocol "b"
+none answered: failed, protocol ""
+another answered: failed, protocol ""
+other case answered: failed, protocol ""
+none asked, one answered: failed, protocol ""
+answered twice: failed, protocol ""
+unrequested extension: failed, protocol ""
+"a,b": SyntaxError
+"a/b": SyntaxError
+"a b": SyntaxError
+"": SyntaxError
