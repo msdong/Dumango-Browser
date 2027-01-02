@@ -600,6 +600,7 @@ set(SOURCES
     HTML/TextTrackObserver.cpp
     HTML/Timer.cpp
     HTML/TimeRanges.cpp
+    HTML/TopNavigationProtection.cpp
     HTML/ToggleEvent.cpp
     HTML/TokenizedFeatures.cpp
     HTML/TrackEvent.cpp

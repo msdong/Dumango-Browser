@@ -13,6 +13,7 @@
 #include <LibWeb/HTML/PreparedNavigationDescriptor.h>
 #include <LibWeb/HTML/RemoteNavigable.h>
 #include <LibWeb/HTML/SourceSnapshotParams.h>
+#include <LibWeb/HTML/TopNavigationProtection.h>
 #include <LibWeb/HTML/UserNavigationInvolvement.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/WebIDL/DOMException.h>
@@ -251,6 +252,14 @@ WebIDL::ExceptionOr<void> Navigable::navigate(NavigateParams params)
                 return WebIDL::SecurityError::create("Source document's node navigable is not allowed to navigate"_utf16);
 
             // 2. Return.
+            return {};
+        }
+
+        // AD-HOC: See may_navigate_its_top_level_page().
+        if (params.user_involvement != UserNavigationInvolvement::Activation
+            && !may_navigate_its_top_level_page(*source_document, *source_navigable, *this, params.url)) {
+            if (params.exceptions_enabled)
+                return WebIDL::SecurityError::create("A frame of another site may navigate the page around it only after the user has used the frame"_utf16);
             return {};
         }
     }

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<script src="../../include.js"></script>
+<script>
+    // A frame of another site the user never used can't take the page around it to another site, unless the page allows
+    // it with the sandbox attribute. Each case runs in a popup, which is the page around the frame.
+    promiseTest(async () => {
+        const httpServer = httpTestServer();
+        const echoHtml = async (path, body) =>
+            new URL(
+                await httpServer.createEcho("GET", path, {
+                    status: 200,
+                    headers: { "Content-Type": "text/html" },
+                    body: `<!DOCTYPE html>${body}`,
+                })
+            );
+
+        const run = async (name, { iframeAttributes = "", sameSiteTarget = false, csp = false }) => {
+            const id = name.replaceAll(" ", "-");
+            const popupHostname = uniqueLocalhostHostname(`top-navigation-page-${id}`);
+            const target = await echoHtml(`/top-navigation-target-${id}`, `<script>opener.postMessage("navigated", "*");<\/script>`);
+            target.hostname = sameSiteTarget ? popupHostname : uniqueLocalhostHostname(`top-navigation-target-${id}`);
+
+            const frame = new URL(
+                await httpServer.createEcho("GET", `/top-navigation-frame-${id}`, {
+                    status: 200,
+                    headers: {
+                        "Content-Type": "text/html",
+                        ...(csp ? { "Content-Security-Policy": "sandbox allow-scripts allow-top-navigation" } : {}),
+                    },
+                    body: `<!DOCTYPE html><script>
+                        try {
+                            top.location = ${JSON.stringify(target.href)};
+                        } catch (error) {
+                            top.opener.postMessage(error.name, "*");
+                        }
+                    <\/script>`,
+                })
+            );
+            frame.hostname = uniqueLocalhostHostname(`top-navigation-frame-${id}`);
+
+            const page = await echoHtml(`/top-navigation-page-${id}`, `<iframe ${iframeAttributes} src="${frame}"></iframe>`);
+            page.hostname = popupHostname;
+
+            const received = new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
+            const popup = window.open(page);
+            println(`${name}: ${await received}`);
+            popup.close();
+        };
+
+        await run("plain frame", {});
+        await run("frame that sandboxes itself", { csp: true });
+        await run("frame the page allows it", { iframeAttributes: `sandbox="allow-scripts allow-top-navigation"` });
+        await run("back to the site of the page", { sameSiteTarget: true });
+    });
+</script>

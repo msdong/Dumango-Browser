@@ -1,0 +1,4 @@
+plain frame: SecurityError
+frame that sandboxes itself: SecurityError
+frame the page allows it: navigated
+back to the site of the page: navigated
