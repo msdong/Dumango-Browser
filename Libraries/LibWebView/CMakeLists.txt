@@ -54,6 +54,7 @@ set(SOURCES
     HistoryOperationAuthorization.cpp
     HistoryStore.cpp
     HSTSStore.cpp
+    ImageCursorPolicy.cpp
     ImageDecoderControlClient.cpp
     ImageDecoderManager.cpp
     LingeringIndicator.cpp

@@ -33,6 +33,7 @@
 #include <UI/Qt/ScreenshotSelectionOverlay.h>
 
 #include <LibWebCommon/Page/QueuedInputEvent.h>
+#include <QCursor>
 #include <QImage>
 #include <QPixmap>
 #include <QPointer>
@@ -261,6 +262,8 @@ private:
 
     void update_viewport_size();
     void update_cursor(Gfx::Cursor cursor);
+    // Shows the page's image as the pointer where it may be shown, and an arrow elsewhere.
+    void update_image_cursor(QPointF pointer_position);
     void schedule_repaint();
 #ifndef LADYBIRD_QT_USE_IOSURFACE_LAYER
     // Repaints only what the frames presented since the last repaint changed.
@@ -332,6 +335,14 @@ private:
 #endif
 
     bool m_follows_mouse_while_inactive { false };
+
+    struct ImageCursor {
+        QCursor cursor;
+        Gfx::IntSize size;
+        Gfx::IntPoint hotspot;
+        Optional<bool> is_shown {};
+    };
+    Optional<ImageCursor> m_image_cursor;
 
     Optional<ByteString> m_tooltip_text;
     QTimer m_tooltip_hover_timer;

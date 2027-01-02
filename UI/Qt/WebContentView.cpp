@@ -32,6 +32,7 @@
 #include <LibWebCommon/UIEvents/MouseButton.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/CrashReport.h>
+#include <LibWebView/ImageCursorPolicy.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/WebCompatReport.h>
 #include <LibWebView/WebContentClient.h>
@@ -951,6 +952,7 @@ void WebContentView::mouseMoveEvent(QMouseEvent* event)
     hide_tooltip();
     m_tooltip_hover_timer.start(600);
 
+    update_image_cursor(event->position());
     enqueue_native_event(Web::MouseEvent::Type::MouseMove, *event);
     WebContentViewBase::mouseMoveEvent(event);
 }
@@ -2641,6 +2643,7 @@ static QCursor make_zoom_cursor(bool zoom_in, qreal device_pixel_ratio)
 
 void WebContentView::update_cursor(Gfx::Cursor cursor)
 {
+    m_image_cursor.clear();
     cursor.visit([this](Gfx::StandardCursor standard_cursor) {
         switch (standard_cursor) {
         case Gfx::StandardCursor::Hidden:
@@ -2715,18 +2718,32 @@ void WebContentView::update_cursor(Gfx::Cursor cursor)
                 return;
             }
             auto const& bitmap = *image_cursor.bitmap.bitmap();
-            auto qimage = QImage { bitmap.scanline_u8(0), bitmap.width(), bitmap.height(), QImage::Format_ARGB32 };
+            auto qimage = QImage { bitmap.scanline_u8(0), bitmap.width(), bitmap.height(), static_cast<qsizetype>(bitmap.pitch()), QImage::Format_ARGB32 };
             if (qimage.isNull()) {
                 dbgln("Failed to set cursor: Null QImage.");
                 return;
             }
             auto qpixmap = QPixmap::fromImage(qimage);
-            if (qimage.isNull()) {
+            if (qpixmap.isNull()) {
                 dbgln("Failed to set cursor: Couldn't create QPixmap from QImage.");
                 return;
             }
-            setCursor(QCursor { qpixmap, image_cursor.hotspot.x(), image_cursor.hotspot.y() });
+            auto hotspot = WebView::image_cursor_hotspot_within(bitmap.size(), image_cursor.hotspot);
+            m_image_cursor = ImageCursor { QCursor { qpixmap, hotspot.x(), hotspot.y() }, bitmap.size(), hotspot };
+            update_image_cursor(mapFromGlobal(QPointF { QCursor::pos() }));
         });
+}
+
+void WebContentView::update_image_cursor(QPointF pointer_position)
+{
+    if (!m_image_cursor.has_value())
+        return;
+    auto position = pointer_position.toPoint();
+    auto may_show = WebView::may_show_image_cursor(m_image_cursor->size, m_image_cursor->hotspot, { position.x(), position.y() }, { width(), height() });
+    if (may_show == m_image_cursor->is_shown)
+        return;
+    m_image_cursor->is_shown = may_show;
+    setCursor(may_show ? m_image_cursor->cursor : QCursor { Qt::ArrowCursor });
 }
 
 void WebContentView::start_compositor_layer_picker(CompositorLayerPicker picker)

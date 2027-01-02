@@ -59,6 +59,12 @@ Optional<Gfx::ImageCursor> CursorStyleValue::make_image_cursor(Layout::NodeWithS
         // We don't multiply by the pixel ratio, because we want to use the image's actual pixel size.
         DevicePixelSize cursor_device_size { cursor_css_size.to_type<double>().to_rounded<int>() };
 
+        // AD-HOC: The browser never shows a larger image, which could pass for a part of the browser itself. As in other
+        //         browsers, the next cursor of the list is used instead.
+        static constexpr int maximum_cursor_size = 128;
+        if (cursor_device_size.width() > maximum_cursor_size || cursor_device_size.height() > maximum_cursor_size)
+            return {};
+
         auto maybe_bitmap = Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, cursor_device_size.to_type<int>());
         if (maybe_bitmap.is_error()) {
             dbgln("Failed to create cursor bitmap: {}", maybe_bitmap.error());
