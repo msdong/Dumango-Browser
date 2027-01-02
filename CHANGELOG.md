@@ -3,7 +3,49 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.20 – 2027-01-02
+
+### Security: a page cannot reach memory that was freed
+- Scripts of a page could make the browser keep using objects it had already cleared away, which can crash the page's
+  process or let an attacker run code in it. The sandbox around that process limits what such code reaches. This is fixed
+  for the objects of service workers that no longer have a registration, for the options of passkeys read from JSON, for
+  the pending flushes of audio and video codecs, for classes whose field initializers change the object, for the caches of
+  service workers, and for forms that change while the browser fills in a password or an address.
+- `Cache.addAll()` handed a page that defines `then` for all arrays objects of the browser that are none of JavaScript's.
+
+### Security: newer libraries for drawing, video, fonts and network
+- ANGLE, which draws WebGL, and Skia, which draws pages, are those of Chrome 159. FFmpeg is 9.0.3, FreeType 2.15.0 and
+  curl 8.24.0. They close security holes that became known since the versions used before.
+- With medium or full font hinting set in the system, FreeType 2.15 draws letters a little crisper. With slight hinting,
+  the usual setting on Linux, text looks the same as before.
+
+### Security: an embedded frame cannot take the whole page elsewhere unasked
+- A frame of another website needs a click or key press in it, or the permission of the page, before it may send the page
+  around it to another address, as in other browsers.
+
+### Security: a mouse pointer of a website stays inside the page
+- A page could set a large picture as the mouse pointer, which then covered the address bar or the browser's questions. A
+  picture larger than 32 pixels is now used only where all of it lies within the page.
+
+### Security: passwords and addresses name their website
+- The browser says for which website it fills in a password or an address, and the page's process checks it again. A tab
+  that moves on in this very moment gets nothing.
+
+### Frames in local files have storage of their own
+- A website embedded in a local file shared its storage with the website opened by itself. It is now kept apart, as it is
+  for a website embedded in another one.
+
+### Fields of a class do not repeat what an initializer did once
+- If the initializer of a class field gave the first object another prototype, or added or removed a property, later
+  objects of the class could get that change too although their initializer did not make it.
+
+### Smaller hardening
+- Favorites of the new tab page that arrive by sync open only `http:` and `https:` addresses.
+- AVIF and WebP pictures whose frames differ in size from what the file announces are refused.
+- The icon of an extension in the toolbar is read only as PNG or JPEG.
+- A rule of an extension that changes a header cannot add another one through a line break in the value.
+- IndexedDB refuses keys of more than 64 arrays inside one another, as Firefox does. Before, a page could end its own tab
+  with one, and a database that held such a key could not be read again after a restart.
 
 ### Websites: pages open faster
 - A page of another website no longer waits until a process has started for it. One process always stands ready, as it
