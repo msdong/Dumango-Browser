@@ -38,6 +38,15 @@
           "url": "https://codeberg.org/msdong/Dumango_Browser/releases/download/2026.49.19/dumango-browser-2026.49.19-1.fc45.x86_64.rpm",
           "size": 81045965,
           "sha256": "7134d87b9ac40ba60962c86f22a06fa735d7af08b7b2e8cc80cb80d262cd9277"
+        },
+        {
+          "platform": "Windows",
+          "format": "exe",
+          "architecture": "x86_64",
+          "name": "dumango-browser-2026.49.19-win64.exe",
+          "url": "https://git.dumango.com/msdong/Dumango_Browser/releases/download/2026.49.19/dumango-browser-2026.49.19-win64.exe",
+          "size": 66865579,
+          "sha256": "243b2f5317d805ae8eda801b3353913d236b415a53691e3cfb87e1d592218ebe"
         }
       ],
       "repositories": {}
@@ -2460,6 +2469,6 @@
       "repositories": {}
     }
   ],
-  "serial": 187,
-  "expires": "2027-04-02T07:45:53Z"
+  "serial": 188,
+  "expires": "2027-04-02T07:54:23Z"
 }
