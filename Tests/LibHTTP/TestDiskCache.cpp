@@ -134,6 +134,35 @@ TEST_CASE(no_cache_request_for_fresh_entry_without_validators_goes_to_the_networ
     reader->revalidation_failed();
 }
 
+TEST_CASE(only_fresh_responses_of_the_same_partition_are_reported_as_fresh)
+{
+    auto disk_cache = MUST(HTTP::DiskCache::create(HTTP::DiskCache::Mode::Testing, test_cache_root())).release_value();
+    TestCacheRequest request;
+    auto request_headers = create_cacheable_request_headers();
+
+    auto fresh_url = parse_url("https://example.com/fresh.woff2"sv);
+    EXPECT(!disk_cache.has_fresh_response(test_partition(), fresh_url));
+    store_cache_entry(disk_cache, request, fresh_url, *request_headers, create_cacheable_response_headers(), "hello"sv);
+    EXPECT(disk_cache.has_fresh_response(test_partition(), fresh_url));
+
+    auto other_partition = partition_for({ .top_level_site = "https://other.example"_utf16, .frame_site = "https://example.com"_utf16 });
+    EXPECT(!disk_cache.has_fresh_response(other_partition, fresh_url));
+
+    auto stale_url = parse_url("https://example.com/stale.woff2"sv);
+    auto stale_response_headers = HTTP::HeaderList::create({
+        { "Cache-Control"sv, "no-cache"sv },
+        { "ETag"sv, "\"v1\""sv },
+    });
+    store_cache_entry(disk_cache, request, stale_url, *request_headers, stale_response_headers, "hello"sv);
+    EXPECT(!disk_cache.has_fresh_response(test_partition(), stale_url));
+
+    // Looking changes nothing: the stale entry is still there to revalidate.
+    auto reader = open_cache_entry(disk_cache, request, stale_url, *request_headers);
+    VERIFY(reader.has_value());
+    EXPECT_EQ(reader->revalidation_type(), HTTP::CacheEntryReader::RevalidationType::MustRevalidate);
+    reader->revalidation_failed();
+}
+
 TEST_CASE(request_with_its_own_preconditions_does_not_revalidate_stored_response)
 {
     auto disk_cache = MUST(HTTP::DiskCache::create(HTTP::DiskCache::Mode::Testing, test_cache_root())).release_value();

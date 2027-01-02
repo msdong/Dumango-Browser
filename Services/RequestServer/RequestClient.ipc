@@ -17,6 +17,7 @@ endpoint RequestClient
     headers_became_available(u64 request_id, URL::URL url, Vector<HTTP::Header> response_headers, Optional<u32> status_code, Optional<String> reason_phrase, Requests::CacheState cache_state, ByteString http_version) =|
     request_transferred(u64 request_id) =|
     host_resolved(u64 lookup_id, Vector<ByteString> addresses) =|
+    fresh_responses_found(u64 lookup_id, Vector<u32> url_indices) =|
 
     // Websocket API
     // FIXME: See if this can be merged with the regular APIs

@@ -589,6 +589,11 @@ Optional<CacheIndex::Entry const&> CacheIndex::find_entry(CacheDigest const& cac
     return selected_entry;
 }
 
+bool CacheIndex::any_entry_matches(CacheDigest const& cache_key, Function<bool(Entry const&)> const& matches)
+{
+    return any_of(entries_for_cache_key(cache_key), [&](auto const& entry) { return matches(entry); });
+}
+
 Vector<CacheIndex::Entry>& CacheIndex::entries_for_cache_key(CacheDigest const& cache_key)
 {
     // NB: The database holds every entry, and the map only keeps the rows of recently used cache keys at hand, together

@@ -52,6 +52,7 @@ set(SOURCES
     Crypto/Crypto.cpp
     Crypto/CryptoKey.cpp
     CSS/Angle.cpp
+    CSS/CachedFontPreparation.cpp
     CSS/ComputedStyleWorkingSet.cpp
     CSS/ComputedValues.cpp
     CSS/RustDeclarationBlock.cpp

@@ -220,6 +220,19 @@ Variant<Optional<CacheEntryReader&>, DiskCache::CacheHasOpenEntry> DiskCache::op
     return Optional<CacheEntryReader&> { *cache_entry_pointer };
 }
 
+bool DiskCache::has_fresh_response(Utf16String const& partition, URL::URL const& url)
+{
+    auto cache_key = create_cache_key(partition, serialize_url_for_cache_storage(url), "GET"sv);
+    auto request_headers = HeaderList::create();
+    return m_index.any_entry_matches(cache_key, [&](auto const& entry) {
+        auto const& response_headers = *entry.response_headers;
+        // NB: The index does not hold the status, so this takes the response for a successful one.
+        auto freshness_lifetime = calculate_freshness_lifetime(200, response_headers);
+        auto current_age = calculate_age(response_headers, entry.request_time, entry.response_time);
+        return cache_lifetime_status(request_headers, response_headers, freshness_lifetime, current_age) == CacheLifetimeStatus::Fresh;
+    });
+}
+
 bool DiskCache::check_if_cache_has_open_entry(CacheRequest& request, CacheDigest const& cache_key, URL::URL const& url, CheckReaderEntries check_reader_entries)
 {
     // FIXME: We purposefully do not use the vary key here, as we do not yet have it when creating a CacheEntryWriter

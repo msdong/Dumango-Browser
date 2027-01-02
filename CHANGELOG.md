@@ -24,6 +24,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   the internet address, and Google Maps then says that it could not determine your exact location. The place stays on the
   device and is not synced. Linux and Windows.
 
+### Websites: pages open faster
+- A page visited before no longer lays everything out twice because of its web fonts. Those that are still fresh in the
+  website's own cache are loaded as soon as the style sheet names them, without asking the network, and the first layout
+  has them. The first content of Spiegel appears after 198 ms instead of 399 ms, that of the BBC after 216 ms instead of
+  245 ms and that of heise after 251 ms instead of 276 ms.
+
 ## 2026.49.20 – 2027-01-02
 
 ### Security: a page cannot reach memory that was freed

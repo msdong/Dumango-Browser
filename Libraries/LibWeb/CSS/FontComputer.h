@@ -35,6 +35,7 @@ namespace Web::CSS {
 
 enum class FontSizeAdjustMetric : u8;
 
+class CachedFontPreparation;
 class FontCascadeMemo;
 class FontFaceSnapshot;
 class RustRuleView;
@@ -170,6 +171,7 @@ public:
     void start_loading_next_source();
 
     bool is_loading() const;
+    bool has_completed() const { return m_has_completed; }
     void did_request_for_rendering();
     bool may_finish_from_cache() const;
     bool has_started_request() const;
@@ -208,6 +210,8 @@ public:
 
     static Gfx::Font const& initial_font();
     bool should_defer_initial_paint();
+    // Fonts that are about to come out of the cache would have the document laid out a second time.
+    bool first_layout_should_wait_for_cached_fonts() const;
     bool has_completed_initial_paint() const { return m_has_completed_initial_paint; }
     bool initial_paint_had_pending_fonts() const { return m_initial_paint_had_pending_fonts; }
 
@@ -272,6 +276,8 @@ private:
 
     HashMap<FontFaceKey, Vector<NonnullRefPtr<FontFaceState>>> m_font_faces;
     HashMap<String, GC::Ref<FontLoader>> m_loaders_by_source;
+
+    GC::Ptr<CachedFontPreparation> m_cached_font_preparation;
 
     NonnullRefPtr<FontCascadeMemo> m_font_cascade_memo;
     // NB: Tree scopes are never numbered again, so the entries of a shadow root that is gone answer nothing. They stay

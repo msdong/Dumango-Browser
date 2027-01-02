@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+promiseTest(async () => {
+    const server = httpTestServer();
+    const previousCacheSetting = internals.setHttpMemoryCacheEnabled(false);
+    const bytes = new Uint8Array(await (await fetch("../../../Assets/NotoSansEthiopic.woff2")).arrayBuffer());
+    let binary = "";
+    for (const byte of bytes)
+        binary += String.fromCharCode(byte);
+    const body = btoa(binary);
+
+    async function createFont(name, cacheControl) {
+        return await server.createEcho("GET", `/${name}.woff2`, {
+            status: 200,
+            headers: {
+                "Content-Type": "font/woff2",
+                "Cache-Control": cacheControl,
+                "Access-Control-Expose-Headers": "X-Ladybird-Disk-Cache-Status",
+            },
+            body,
+            body_encoding: "base64",
+        });
+    }
+
+    // Opts into the test runner's disk cache, without creating or decoding a FontFace.
+    async function store(name, url) {
+        await server.createEcho("OPTIONS", `/${name}.woff2`, {
+            status: 200,
+            headers: {
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Headers": "X-Ladybird-Enable-Disk-Cache",
+            },
+        });
+        const response = await fetch(url, { headers: { "X-Ladybird-Enable-Disk-Cache": "1" } });
+        await response.arrayBuffer();
+        if (response.headers.get("X-Ladybird-Disk-Cache-Status") !== "written-to-cache")
+            throw new Error(`Failed to store ${name}`);
+    }
+
+    const fonts = {
+        fresh: await createFont("prepared-font-fresh", "max-age=3600"),
+        unused: await createFont("prepared-font-unused", "max-age=3600"),
+        stale: await createFont("prepared-font-stale", "no-cache"),
+        unknown: await createFont("prepared-font-unknown", "max-age=3600"),
+    };
+    await store("prepared-font-fresh", fonts.fresh);
+    await store("prepared-font-unused", fonts.unused);
+    await store("prepared-font-stale", fonts.stale);
+
+    const iframe = document.createElement("iframe");
+    const painted = new Promise(resolve => window.reportFirstPaint = resolve);
+    iframe.srcdoc = `<!DOCTYPE html>
+        <style>
+            ${Object.entries(fonts).map(([name, url]) => `@font-face { font-family: ${name}; src: url("${url}"); }`).join("\n")}
+            body { font: 40px fresh, monospace; }
+        </style>
+        <script>
+            requestAnimationFrame(function check() {
+                if (!internals.hasCompletedInitialPaint) {
+                    requestAnimationFrame(check);
+                    return;
+                }
+                const loaded = performance.getEntriesByType("resource").map(entry => entry.name);
+                parent.reportFirstPaint({
+                    statuses: [...document.fonts].map(face => face.family + " " + face.status),
+                    loaded,
+                });
+            });
+        <\/script><body>ሀሀሀሀ`;
+    document.body.append(iframe);
+
+    const result = await painted;
+    for (const status of result.statuses)
+        println(status);
+    for (const [name, url] of Object.entries(fonts))
+        println(`${name} was fetched: ${result.loaded.includes(url)}`);
+
+    const unused = [...iframe.contentDocument.fonts].find(face => face.family === "unused");
+    await unused.load();
+    println(`unused after load(): ${unused.status}`);
+    const fetches = iframe.contentWindow.performance.getEntriesByType("resource").filter(entry => entry.name === fonts.unused);
+    println(`unused was fetched ${fetches.length} time(s)`);
+
+    iframe.remove();
+    internals.setHttpMemoryCacheEnabled(previousCacheSetting);
+});
+</script>

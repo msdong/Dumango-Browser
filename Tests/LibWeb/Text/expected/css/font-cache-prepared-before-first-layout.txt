@@ -1,0 +1,10 @@
+fresh loaded
+unused unloaded
+stale unloaded
+unknown unloaded
+fresh was fetched: true
+unused was fetched: true
+stale was fetched: false
+unknown was fetched: false
+unused after load(): loaded
+unused was fetched 1 time(s)

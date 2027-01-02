@@ -70,6 +70,10 @@ public:
 
     void invalidate(Utf16String const& partition, URL::URL const&);
 
+    // Whether a GET request for this URL would likely be answered from the cache without asking the server. This neither
+    // opens an entry nor counts as a use of it, and does not look at what the response varies on.
+    bool has_fresh_response(Utf16String const& partition, URL::URL const&);
+
     LexicalPath const& cache_directory() const { return m_cache_directory; }
 
     void cache_entry_closed(Badge<CacheEntry>, CacheEntry const&);

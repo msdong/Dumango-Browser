@@ -60,6 +60,7 @@ public:
 
     Optional<Entry const&> find_entry(CacheDigest const& cache_key, HeaderList const& request_headers);
     bool has_entry(CacheDigest const& cache_key, CacheDigest const& vary_key);
+    bool any_entry_matches(CacheDigest const& cache_key, Function<bool(Entry const&)> const& matches);
 
     ErrorOr<void> update_response_headers(CacheDigest const& cache_key, CacheDigest const& vary_key, NonnullRefPtr<HeaderList>, UnixDateTime request_time, UnixDateTime response_time);
     void update_last_access_time(CacheDigest const& cache_key, CacheDigest const& vary_key);

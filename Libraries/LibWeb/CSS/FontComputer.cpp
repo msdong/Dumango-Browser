@@ -15,6 +15,7 @@
 #include <LibGfx/Font/Font.h>
 #include <LibGfx/Font/FontDatabase.h>
 #include <LibWeb/Fingerprinting/Farbling.h>
+#include <LibWeb/CSS/CachedFontPreparation.h>
 #include <LibWeb/CSS/Fetch.h>
 #include <LibWeb/CSS/FontFaceSet.h>
 #include <LibWeb/CSS/FontFaceSnapshot.h>
@@ -254,6 +255,7 @@ void FontComputer::visit_edges(Visitor& visitor)
     Base::visit_edges(visitor);
     visitor.visit(m_document);
     visitor.visit(m_environment_settings_object);
+    visitor.visit(m_cached_font_preparation);
     for (auto& [_, faces] : m_font_faces)
         visitor.visit(faces);
     for (auto& [_, loader] : m_loaders_by_source)
@@ -592,6 +594,11 @@ void FontComputer::clear_font_feature_values_cache(Utf16FlyString const& family_
     m_font_feature_values_by_scope = nullptr;
 }
 
+bool FontComputer::first_layout_should_wait_for_cached_fonts() const
+{
+    return m_cached_font_preparation && m_cached_font_preparation->first_layout_should_wait();
+}
+
 bool FontComputer::should_defer_initial_paint()
 {
     if (m_has_completed_initial_paint)
@@ -802,6 +809,7 @@ void FontComputer::load_fonts_from_sheet(StyleSheetState& sheet)
         });
     }
 
+    Vector<NonnullRefPtr<FontFaceState>> connected_faces;
     for_each_nested_font_rule(sheet.native_rules().handle(), [&](RustRuleView const& rule) {
         if (rule.type() == RustRule::Type::FontFace) {
             auto descriptors = rule.descriptors();
@@ -823,10 +831,17 @@ void FontComputer::load_fonts_from_sheet(StyleSheetState& sheet)
             // placed in the document's font source when the rule is parsed. This FontFace object is CSS-connected.
             auto font_face = FontFaceState::create_css_connected(HTML::relevant_realm(document()), rule.identity(), sheet);
             document().fonts()->add_css_connected_font(font_face);
+            connected_faces.append(move(font_face));
         }
     });
 
     document().fonts()->synchronize_css_connected_font_order();
+
+    if (connected_faces.is_empty() || m_has_completed_initial_paint)
+        return;
+    if (!m_cached_font_preparation)
+        m_cached_font_preparation = GC::Heap::the().allocate<CachedFontPreparation>(document());
+    m_cached_font_preparation->prepare(connected_faces);
 }
 
 void FontComputer::unload_fonts_from_sheet(StyleSheetState& sheet)

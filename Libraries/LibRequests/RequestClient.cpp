@@ -74,6 +74,10 @@ void RequestClient::fail_outstanding_work()
     for (auto& [id, on_resolved] : host_lookups)
         on_resolved({});
 
+    auto fresh_response_lookups = move(m_fresh_response_lookups);
+    for (auto& [id, on_found] : fresh_response_lookups)
+        on_found({});
+
     auto turn_streams = move(m_turn_streams);
     for (auto& [id, callbacks] : turn_streams) {
         if (callbacks.on_closed)
@@ -189,6 +193,20 @@ void RequestClient::host_resolved(u64 lookup_id, Vector<ByteString> addresses)
 {
     if (auto on_resolved = m_host_lookups.take(lookup_id); on_resolved.has_value())
         (*on_resolved)(move(addresses));
+}
+
+void RequestClient::find_fresh_responses(HTTP::NetworkIsolationKey const& network_isolation_key, Vector<URL::URL> const& urls, Function<void(Vector<u32>)> on_found)
+{
+    auto lookup_id = m_next_fresh_response_lookup_id++;
+    m_fresh_response_lookups.set(lookup_id, move(on_found));
+    async_find_fresh_responses(lookup_id, network_isolation_key, urls);
+    fail_work_started_after_connection_loss();
+}
+
+void RequestClient::fresh_responses_found(u64 lookup_id, Vector<u32> url_indices)
+{
+    if (auto on_found = m_fresh_response_lookups.take(lookup_id); on_found.has_value())
+        (*on_found)(move(url_indices));
 }
 
 u64 RequestClient::open_turn_stream(ByteString const& host, u16 port, bool tls, TurnStreamCallbacks callbacks)

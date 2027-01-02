@@ -9,7 +9,10 @@
 #include <LibCore/System.h>
 #include <LibCore/TCPServer.h>
 #include <LibCore/Timer.h>
+#include <LibHTTP/Cache/CacheEntry.h>
+#include <LibHTTP/Cache/CacheRequest.h>
 #include <LibHTTP/Cache/DiskCache.h>
+#include <LibHTTP/Cache/Utilities.h>
 #include <LibHTTP/NetworkIsolationKey.h>
 #include <LibIPC/Transport.h>
 #include <LibTest/TemporaryDirectory.h>
@@ -165,6 +168,46 @@ struct TestServer {
         return network_error.release_value();
     }
 
+    void store_response(URL::URL const& url, HTTP::NetworkIsolationKey const& network_isolation_key)
+    {
+        struct StoringRequest final : public HTTP::CacheRequest {
+            virtual bool is_revalidation_request() const override { return false; }
+            virtual void notify_request_unblocked(Badge<HTTP::DiskCache>) override { }
+            virtual Optional<MonotonicTime> last_activity_time() const override { return {}; }
+        } request;
+        auto request_headers = HTTP::HeaderList::create({ { HTTP::TEST_CACHE_ENABLED_HEADER, "1"sv } });
+        auto response_headers = HTTP::HeaderList::create({ { "Cache-Control"sv, "max-age=60"sv } });
+        auto entry = disk_cache->create_entry(request, network_isolation_key.disk_cache_partition().release_value(), url, "GET"sv, *request_headers, UnixDateTime::now());
+        auto& writer = entry.get<Optional<HTTP::CacheEntryWriter&>>().value();
+        MUST(writer.write_status_and_reason(200, "OK"_string, *request_headers, *response_headers));
+        MUST(writer.write_data("hello"sv.bytes()));
+        MUST(writer.flush(request_headers));
+    }
+
+    Vector<u32> find_fresh_responses(HTTP::NetworkIsolationKey const& network_isolation_key, Vector<URL::URL> urls)
+    {
+        static u64 next_lookup_id = 0;
+        auto lookup_id = next_lookup_id++;
+        auto message = make<Messages::RequestServer::FindFreshResponses>(lookup_id, network_isolation_key, move(urls));
+        VERIFY(!MUST(static_cast<RequestServerEndpoint::Stub&>(*connection).handle(move(message))));
+
+        auto wake_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(10), [] { });
+        wake_timer->start();
+        Optional<Vector<u32>> indices;
+        event_loop.spin_until([&] {
+            (void)remote_transport->read_as_many_messages_as_possible_without_blocking([&](auto&& raw_message) {
+                auto message = MUST(RequestClientEndpoint::decode_message(raw_message.bytes.bytes(), raw_message.attachments));
+                if (message->message_id() != Messages::RequestClient::FreshResponsesFound::static_message_id())
+                    return;
+                auto& found = static_cast<Messages::RequestClient::FreshResponsesFound&>(*message);
+                if (found.lookup_id() == lookup_id)
+                    indices = found.url_indices();
+            });
+            return indices.has_value();
+        });
+        return indices.release_value();
+    }
+
     Core::EventLoop event_loop;
     RequestServer::ConnectionFromClient::ConnectionMap connections;
     RequestServer::ConnectionFromClient::RequestTransferLeaseMap request_transfer_leases;
@@ -201,6 +244,26 @@ TEST_CASE(bound_client_uses_only_the_network_isolation_keys_of_its_sites)
 
     server.bind_to_site("https://a.example"sv, "https://b.example"sv);
     EXPECT(can_use_key(key("https://a.example"sv, "https://b.example"sv)));
+}
+
+TEST_CASE(bound_client_finds_cached_responses_only_in_the_partitions_of_its_sites)
+{
+    TestServer server;
+    auto stored_url = URL::Parser::basic_parse("https://a.example/font.woff2"sv).release_value();
+    auto unknown_url = URL::Parser::basic_parse("https://a.example/unknown.woff2"sv).release_value();
+    auto key_of_a = key("https://a.example"sv, "https://a.example"sv);
+    auto key_of_b = key("https://b.example"sv, "https://b.example"sv);
+    server.store_response(stored_url, key_of_a);
+    server.store_response(stored_url, key_of_b);
+
+    EXPECT(server.find_fresh_responses(key_of_a, { stored_url }).is_empty());
+
+    server.bind_to_site("https://a.example"sv, "https://a.example"sv);
+    EXPECT_EQ(server.find_fresh_responses(key_of_a, { unknown_url, stored_url }), (Vector<u32> { 1 }));
+    EXPECT(server.find_fresh_responses(key_of_b, { stored_url }).is_empty());
+
+    // Neither do the keys of navigations, which a client may request with, reveal anything.
+    EXPECT(server.find_fresh_responses(key("https://b.example"sv, "https://b.example"sv, Navigation::CrossSiteTopLevel), { stored_url }).is_empty());
 }
 
 TEST_CASE(bound_client_requests_only_for_its_sites)

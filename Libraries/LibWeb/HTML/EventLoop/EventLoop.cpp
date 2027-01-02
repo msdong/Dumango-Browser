@@ -1124,6 +1124,9 @@ void EventLoop::update_the_rendering()
     static constexpr auto minimum_time_between_updates_while_loading = AK::Duration::from_milliseconds(250);
     auto now = MonotonicTime::now();
     docs.remove_all_matching([&](auto const& document) {
+        // NB: Laying the document out before its cached fonts are there only has it laid out again once they are.
+        if (!m_running_synchronous_rendering_update && document->font_computer().first_layout_should_wait_for_cached_fonts())
+            return true;
         if (document->readiness() != HTML::DocumentReadyState::Loading) {
             document->set_last_rendering_update_while_loading({});
             return false;

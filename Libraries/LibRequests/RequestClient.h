@@ -64,6 +64,9 @@ public:
     // Calls back with no addresses when the lookup fails or a proxy is configured.
     void resolve_host(ByteString const& host, Function<void(Vector<ByteString>)> on_resolved);
 
+    // Calls back with the indices of the URLs that the disk cache has a fresh response for, without any network access.
+    void find_fresh_responses(HTTP::NetworkIsolationKey const&, Vector<URL::URL> const&, Function<void(Vector<u32>)> on_found);
+
     // TURN over TCP or TLS for a WebRTC helper: each message is one STUN or ChannelData message. on_closed runs once,
     // whether the stream failed to open or closed later, but not after close_turn_stream().
     struct TurnStreamCallbacks {
@@ -99,6 +102,7 @@ private:
     virtual void headers_became_available(u64 request_id, URL::URL, Vector<HTTP::Header>, Optional<u32>, Optional<String>, CacheState, ByteString http_version) override;
     virtual void request_transferred(u64 request_id) override;
     virtual void host_resolved(u64 lookup_id, Vector<ByteString> addresses) override;
+    virtual void fresh_responses_found(u64 lookup_id, Vector<u32> url_indices) override;
 
     virtual void websocket_connected(u64 websocket_id) override;
     virtual void websocket_received(u64 websocket_id, bool, ByteBuffer) override;
@@ -124,6 +128,8 @@ private:
 
     HashMap<u64, Function<void(Vector<ByteString>)>> m_host_lookups;
     u64 m_next_host_lookup_id { 0 };
+    HashMap<u64, Function<void(Vector<u32>)>> m_fresh_response_lookups;
+    u64 m_next_fresh_response_lookup_id { 0 };
     HashMap<u64, TurnStreamCallbacks> m_turn_streams;
     u64 m_next_turn_stream_id { 0 };
 };
