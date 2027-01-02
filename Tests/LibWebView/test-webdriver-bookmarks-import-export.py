@@ -39,7 +39,7 @@ BOOKMARKS_FILE = """<!DOCTYPE NETSCAPE-Bookmark-file-1>
 
 
 def run_test(webdriver_binary):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         environment = os.environ.copy()
         environment.setdefault("QT_QPA_PLATFORM", "offscreen")
         process, port = helpers["launch_webdriver"](webdriver_binary, "--profile-path", directory, env=environment)

@@ -106,7 +106,7 @@ def png_pixel(png, x, y):
 def run_test(webdriver_binary):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), PageHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory() as profile:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         (Path(profile) / "config").mkdir()
         (Path(profile) / "config" / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
         webdriver, webdriver_port = helpers.launch_webdriver(webdriver_binary, "--headless", "--profile-path", profile)

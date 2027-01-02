@@ -97,7 +97,7 @@ def run_test(webdriver_binary):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base_url = f"http://127.0.0.1:{server.server_port}"
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         browser = Browser(webdriver_binary, directory)
         try:
             helpers["request"](browser.port, "POST", f"/session/{browser.session}/url", {"url": f"{base_url}/0"})

@@ -108,7 +108,7 @@ def web_content_resident_bytes(root_pid):
 
 
 def measure(webdriver_binary, server_port, frame_count, kind="link"):
-    with tempfile.TemporaryDirectory(prefix="ladybird-shared-sheet-") as profile:
+    with tempfile.TemporaryDirectory(prefix="ladybird-shared-sheet-", ignore_cleanup_errors=True) as profile:
         process, port = helpers["launch_webdriver"](
             webdriver_binary, "--headless", "--expose-internals-object", f"--profile-path={profile}"
         )

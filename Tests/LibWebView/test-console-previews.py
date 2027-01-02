@@ -53,7 +53,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/page"
     try:
-        with tempfile.TemporaryDirectory(prefix="ladybird-console-previews-") as profile:
+        with tempfile.TemporaryDirectory(prefix="ladybird-console-previews-", ignore_cleanup_errors=True) as profile:
             process, _, client = devtools["launch"](binary, profile, url)
             try:
                 devtools["wait_for_page"](client, url, "console-previews")

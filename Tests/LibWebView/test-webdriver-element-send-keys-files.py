@@ -22,7 +22,7 @@ PAGE = "data:text/html,<input id=text><input id=file type=file multiple>"
 
 
 def main():
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         file_path = Path(directory) / "file.txt"
         file_path.write_text("content")
 

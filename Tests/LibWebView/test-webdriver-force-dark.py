@@ -85,7 +85,7 @@ def png_pixel(png, x, y):
 
 
 def run_test(default):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         config = Path(directory) / "config"
         config.mkdir()
         (config / "Settings.json").write_text(

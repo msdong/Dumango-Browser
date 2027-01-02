@@ -126,7 +126,7 @@ def take_screenshot(port, session):
 
 
 def run_test(webdriver_binary):
-    with tempfile.TemporaryDirectory(prefix="ladybird-compositor-reconnect-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="ladybird-compositor-reconnect-", ignore_cleanup_errors=True) as temporary:
         environment = os.environ.copy()
         for variable, directory in (
             ("XDG_DATA_HOME", "data"),

@@ -2903,7 +2903,7 @@ def run_test(
     network_interception_only=False,
     network_interception_case="all",
 ):
-    with tempfile.TemporaryDirectory(prefix="ladybird-webdriver-bidi-") as profile:
+    with tempfile.TemporaryDirectory(prefix="ladybird-webdriver-bidi-", ignore_cleanup_errors=True) as profile:
         downloads = os.path.join(profile, "downloads")
         os.mkdir(downloads)
         server = ReloadServer()

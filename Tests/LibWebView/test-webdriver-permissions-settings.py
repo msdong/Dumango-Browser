@@ -27,7 +27,7 @@ PERMISSIONS = [
 
 @contextmanager
 def run_browser(webdriver_binary, settings, decisions=()):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         config = Path(directory) / "config"
         config.mkdir()
         settings_file = config / "Settings.json"

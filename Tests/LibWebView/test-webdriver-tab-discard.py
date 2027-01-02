@@ -76,7 +76,7 @@ def main():
     if not environment.get("DUMANGO_TEST_SHOW_WINDOWS"):
         environment["QT_QPA_PLATFORM"] = "offscreen"
 
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         (Path(directory) / "config").mkdir()
         (Path(directory) / "config/Settings.json").write_text(json.dumps({"firstRunComplete": True}))
         process, webdriver_port = helpers["launch_webdriver"](

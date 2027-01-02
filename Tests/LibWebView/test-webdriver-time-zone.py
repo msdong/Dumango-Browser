@@ -22,7 +22,7 @@ RESOLVED = "return Intl.DateTimeFormat().resolvedOptions().timeZone;"
 
 
 def time_zone_of_new_page(webdriver_binary, settings):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         config = Path(directory) / "config"
         config.mkdir()
         (config / "Settings.json").write_text(json.dumps({"firstRunComplete": True, **settings}))

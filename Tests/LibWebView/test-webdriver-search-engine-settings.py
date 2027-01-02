@@ -16,7 +16,7 @@ helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-ses
 
 
 def run_test(webdriver_binary, graphical):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         config = Path(directory) / "config"
         config.mkdir()
         settings_file = config / "Settings.json"

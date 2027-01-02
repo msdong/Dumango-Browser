@@ -77,7 +77,7 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
             test_window_size_reaches_every_page(ladybird_binary, Path(directory) / "profile", server)
     finally:
         server.shutdown()

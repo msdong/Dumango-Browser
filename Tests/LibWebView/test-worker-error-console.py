@@ -48,7 +48,7 @@ def main():
     url = origin + "/page"
     worker_url = origin + "/worker.js"
     try:
-        with tempfile.TemporaryDirectory(prefix="ladybird-worker-console-") as profile:
+        with tempfile.TemporaryDirectory(prefix="ladybird-worker-console-", ignore_cleanup_errors=True) as profile:
             process, _, client = devtools["launch"](ladybird_binary, profile, url)
             try:
                 devtools["wait_for_page"](client, url, "worker-console")

@@ -102,7 +102,7 @@ def run_test(webdriver_binary):
         print("SKIP: openssl makes the test's certificate, and it is not installed")
         return
 
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         directory = Path(directory)
         certificate, key, fingerprint = make_certificate(directory)
 

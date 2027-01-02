@@ -131,7 +131,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/page"
     try:
-        with tempfile.TemporaryDirectory(prefix="ladybird-console-escapes-") as profile:
+        with tempfile.TemporaryDirectory(prefix="ladybird-console-escapes-", ignore_cleanup_errors=True) as profile:
             process = subprocess.Popen(
                 [ladybird_binary, "--headless=manual", f"--profile-path={profile}", url],
                 # Without a terminal, what pages log only goes to the standard error when asked.

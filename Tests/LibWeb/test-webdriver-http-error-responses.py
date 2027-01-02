@@ -231,7 +231,7 @@ def check_responses(webdriver_port, session_id, page_port):
 def run_test(webdriver_binary):
     page_server = TestPageServer()
     threading.Thread(target=page_server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory() as profile, tempfile.TemporaryFile(mode="w+") as log:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile, tempfile.TemporaryFile(mode="w+") as log:
         webdriver, webdriver_port = webdriver_helpers["launch_webdriver"](
             webdriver_binary, "--headless", "--profile-path", profile, output=log, stderr=log
         )

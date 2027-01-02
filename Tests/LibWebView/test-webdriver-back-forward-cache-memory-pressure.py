@@ -44,7 +44,7 @@ def page_survives_going_back(webdriver_binary, port, memory_pressure, open_other
     if not environment.get("DUMANGO_TEST_SHOW_WINDOWS"):
         environment["QT_QPA_PLATFORM"] = "offscreen"
 
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         (Path(directory) / "config").mkdir()
         (Path(directory) / "config/Settings.json").write_text(json.dumps({"firstRunComplete": True}))
         process, webdriver_port = helpers["launch_webdriver"](webdriver_binary, "--profile-path", directory, env=environment)

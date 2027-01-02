@@ -128,7 +128,7 @@ def main():
     server_port = server.server_port
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
             test_user_agent_preset_reaches_child_frames(ladybird_binary, Path(directory) / "profile", server)
     finally:
         server.shutdown()

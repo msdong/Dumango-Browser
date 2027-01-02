@@ -300,7 +300,7 @@ def main():
     cross_origin = f"http://localhost:{server.server_port}"
     url = f"{origin}/page"
     try:
-        with tempfile.TemporaryDirectory(prefix="ladybird-devtools-") as profile:
+        with tempfile.TemporaryDirectory(prefix="ladybird-devtools-", ignore_cleanup_errors=True) as profile:
             process, devtools_port, client = devtools["launch"](ladybird_binary, profile, url)
             try:
                 try:

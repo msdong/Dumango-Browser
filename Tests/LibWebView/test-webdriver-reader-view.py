@@ -46,7 +46,7 @@ LINKS_PAGE = """<!doctype html><meta charset="utf-8"><title>Übersicht</title>
 
 
 def run_test(webdriver_binary):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         pages = Path(directory) / "pages"
         pages.mkdir()
         (pages / "article.html").write_text(ARTICLE_PAGE)

@@ -44,7 +44,7 @@ def run_test(webdriver_binary):
     plain = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=plain.serve_forever, daemon=True).start()
 
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         certificate = Path(directory) / "cert.pem"
         key = Path(directory) / "key.pem"
         subprocess.run(

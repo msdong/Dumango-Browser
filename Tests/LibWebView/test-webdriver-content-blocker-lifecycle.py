@@ -153,7 +153,7 @@ def run_test(webdriver_binary):
     list_url = f"{base}/list.txt"
     everything = ["ad-one", "ad-two", "news", "picked"]
 
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         profile = Path(directory)
         (profile / "config").mkdir()
         (profile / "config" / "Settings.json").write_text(

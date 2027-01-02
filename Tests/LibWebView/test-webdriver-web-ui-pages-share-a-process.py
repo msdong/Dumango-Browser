@@ -17,7 +17,7 @@ helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-ses
 # A tab opened from a WebUI page starts in that page's process, so a second page of the same WebUI there must not take
 # the first page's channel to the UI process.
 def run_test(webdriver_binary):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
         session = None
         try:

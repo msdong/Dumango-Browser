@@ -48,7 +48,7 @@ def loads_of_growing_page(webdriver_binary, port, may_notify):
     environment = dict(os.environ, DUMANGO_TEST_WEB_CONTENT_MEMORY_LIMIT_MIB=str(MEMORY_LIMIT_MIB))
     if not environment.get("DUMANGO_TEST_SHOW_WINDOWS"):
         environment["QT_QPA_PLATFORM"] = "offscreen"
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         (Path(directory) / "config").mkdir()
         (Path(directory) / "config/Settings.json").write_text(json.dumps({"firstRunComplete": True}))
         process, webdriver_port = helpers["launch_webdriver"](webdriver_binary, "--profile-path", directory, env=environment)

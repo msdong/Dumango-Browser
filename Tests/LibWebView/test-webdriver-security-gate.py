@@ -380,7 +380,7 @@ def run_test(webdriver_binary):
     pages = serve(PageHandler)
     page_port = pages.server_address[1]
     try:
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
             check_new_profile_is_protected(webdriver_binary, directory)
             check_outdated_lists(webdriver_binary, directory, f"http://localhost:{page_port}")
             check_online_check(webdriver_binary, directory, page_port)

@@ -129,7 +129,7 @@ def check_place_is_sealed(files, secrets):
 
 
 def run_sync(webdriver_binary, graphical, place, check_files):
-    with tempfile.TemporaryDirectory() as root:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
         a_directory = Path(root) / "a"
         b_directory = Path(root) / "b"
         write_bookmarks(a_directory, "a-1", "Lesezeichen von A", "https://a.example/")
@@ -196,7 +196,7 @@ def main():
     parser.add_argument("--webdav-data", help="Directory the WebDAV server keeps its files in")
     args = parser.parse_args()
 
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         def check_folder(secrets):
             files = [path for path in Path(folder).rglob("*") if path.is_file()]
             names = sorted(str(path.relative_to(folder)) for path in files)

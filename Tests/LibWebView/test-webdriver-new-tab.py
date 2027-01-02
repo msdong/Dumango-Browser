@@ -67,7 +67,7 @@ def run_test(webdriver_binary):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://localhost:{server.server_address[1]}"
 
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         config = Path(directory) / "config"
         config.mkdir()
         settings = {"firstRunComplete": True, "newTabFavorites": [{"url": f"{origin}/", "title": "Beispiel"}]}

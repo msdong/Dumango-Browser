@@ -72,7 +72,7 @@ def wait_for_path(call, path):
 
 
 def run_flow(webdriver_binary, port, flow):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         process, webdriver_port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
         session = None
         try:

@@ -41,7 +41,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/page"
     try:
-        with tempfile.TemporaryDirectory(prefix="ladybird-iframe-console-") as profile:
+        with tempfile.TemporaryDirectory(prefix="ladybird-iframe-console-", ignore_cleanup_errors=True) as profile:
             process, _, client = devtools["launch"](ladybird_binary, profile, url)
             try:
                 devtools["wait_for_page"](client, url, "iframe-console")

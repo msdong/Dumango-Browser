@@ -62,7 +62,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-with tempfile.TemporaryDirectory() as directory:
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
     profile = Path(directory)
     (profile / "config").mkdir()
     (profile / "config" / "Settings.json").write_text(

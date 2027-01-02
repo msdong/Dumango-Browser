@@ -29,7 +29,7 @@ class BuildInformationTests(unittest.TestCase):
         self.assertIn("-march=native", flags)
 
     def test_revision_tracks_commits_and_modified_sources(self):
-        with tempfile.TemporaryDirectory(prefix="ladybird-build-information-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="ladybird-build-information-", ignore_cleanup_errors=True) as temporary:
             source = Path(temporary) / "source"
             build = Path(temporary) / "build"
             source.mkdir()

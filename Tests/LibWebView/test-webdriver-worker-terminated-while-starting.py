@@ -23,7 +23,7 @@ CRASH_REPORT_GRACE_SECONDS = 2
 
 
 def run_test(webdriver_binary):
-    with tempfile.TemporaryDirectory(prefix="ladybird-worker-terminated-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="ladybird-worker-terminated-", ignore_cleanup_errors=True) as temporary:
         environment = os.environ.copy()
         for variable, directory in (
             ("XDG_DATA_HOME", "data"),

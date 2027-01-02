@@ -111,7 +111,7 @@ def run_script(port, session_id, script):
 def run_test(webdriver_binary):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory() as profile:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         (Path(profile) / "config").mkdir()
         (Path(profile) / "config" / "Settings.json").write_text(json.dumps({"firstRunComplete": True}))
         # NB: Not in test mode, which paints on the CPU, so a GPU canvas exists where the machine has a GPU.

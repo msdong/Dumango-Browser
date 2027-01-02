@@ -50,7 +50,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/catch-up"
     try:
-        with tempfile.TemporaryDirectory(prefix="ladybird-devtools-") as profile:
+        with tempfile.TemporaryDirectory(prefix="ladybird-devtools-", ignore_cleanup_errors=True) as profile:
             process, devtools_port, client = devtools["launch"](ladybird_binary, profile, url)
             try:
                 try:

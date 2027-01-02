@@ -315,7 +315,7 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with tempfile.TemporaryDirectory(prefix="ladybird-devtools-") as directory:
+        with tempfile.TemporaryDirectory(prefix="ladybird-devtools-", ignore_cleanup_errors=True) as directory:
             test_cross_site_navigation(ladybird_binary, Path(directory) / "navigation", server)
             test_crash_recovery(ladybird_binary, Path(directory) / "crash", server)
     finally:

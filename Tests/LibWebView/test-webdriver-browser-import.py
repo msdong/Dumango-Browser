@@ -122,7 +122,7 @@ def lay_out_browsers(home):
 
 
 def run_test(webdriver_binary):
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         home = Path(directory) / "home"
         lay_out_browsers(home)
         profile = Path(directory) / "profile"
