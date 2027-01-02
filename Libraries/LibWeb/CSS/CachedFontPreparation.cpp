@@ -64,8 +64,15 @@ void CachedFontPreparation::prepare(ReadonlySpan<NonnullRefPtr<FontFaceState>> f
     if (!request_client)
         return;
 
-    Lookup lookup { .id = m_next_lookup_id++, .candidates = {} };
-    Vector<::URL::URL> urls;
+    // NB: The cache keeps responses to requests with and without credentials apart. A font is requested with them only
+    //     where it has the origin of the document.
+    struct Request {
+        HTTP::Cookie::IncludeCredentials include_credentials;
+        Vector<Candidate> candidates {};
+        Vector<::URL::URL> urls {};
+    };
+    Request same_origin_request { .include_credentials = HTTP::Cookie::IncludeCredentials::Yes };
+    Request cross_origin_request { .include_credentials = HTTP::Cookie::IncludeCredentials::No };
     for (auto const& face : faces) {
         if (m_looked_up_font_count >= maximum_looked_up_fonts)
             break;
@@ -82,11 +89,12 @@ void CachedFontPreparation::prepare(ReadonlySpan<NonnullRefPtr<FontFaceState>> f
         auto url = resolve_a_style_resource_url(sources.first().get<URL>(), move(rule));
         if (!url.has_value() || !url->scheme().is_one_of("http"sv, "https"sv))
             continue;
-        urls.append(url.release_value());
-        lookup.candidates.append({ sources, face->source_style_sheet() });
+        auto& request = url->origin().is_same_origin(settings.origin()) ? same_origin_request : cross_origin_request;
+        request.urls.append(url.release_value());
+        request.candidates.append({ sources, face->source_style_sheet() });
         ++m_looked_up_font_count;
     }
-    if (urls.is_empty())
+    if (same_origin_request.urls.is_empty() && cross_origin_request.urls.is_empty())
         return;
 
     if (!m_started_at.has_value()) {
@@ -97,11 +105,15 @@ void CachedFontPreparation::prepare(ReadonlySpan<NonnullRefPtr<FontFaceState>> f
         m_wait_timer->start();
     }
 
-    auto lookup_id = lookup.id;
-    m_lookups.append(move(lookup));
-    request_client->find_fresh_responses(*network_isolation_key, urls, [self = GC::make_root(*this), lookup_id](Vector<u32> fresh_indices) {
-        self->did_look_up(lookup_id, fresh_indices);
-    });
+    for (auto* request : { &same_origin_request, &cross_origin_request }) {
+        if (request->urls.is_empty())
+            continue;
+        auto lookup_id = m_next_lookup_id++;
+        m_lookups.append({ .id = lookup_id, .candidates = move(request->candidates) });
+        request_client->find_fresh_responses(*network_isolation_key, request->include_credentials, request->urls, [self = GC::make_root(*this), lookup_id](Vector<u32> fresh_indices) {
+            self->did_look_up(lookup_id, fresh_indices);
+        });
+    }
 }
 
 void CachedFontPreparation::did_look_up(u64 lookup_id, ReadonlySpan<u32> fresh_indices)

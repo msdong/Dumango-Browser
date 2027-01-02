@@ -65,7 +65,7 @@ public:
     void resolve_host(ByteString const& host, Function<void(Vector<ByteString>)> on_resolved);
 
     // Calls back with the indices of the URLs that the disk cache has a fresh response for, without any network access.
-    void find_fresh_responses(HTTP::NetworkIsolationKey const&, Vector<URL::URL> const&, Function<void(Vector<u32>)> on_found);
+    void find_fresh_responses(HTTP::NetworkIsolationKey const&, HTTP::Cookie::IncludeCredentials, Vector<URL::URL> const&, Function<void(Vector<u32>)> on_found);
 
     // TURN over TCP or TLS for a WebRTC helper: each message is one STUN or ChannelData message. on_closed runs once,
     // whether the stream failed to open or closed later, but not after close_turn_stream().

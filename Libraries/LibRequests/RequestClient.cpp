@@ -195,11 +195,11 @@ void RequestClient::host_resolved(u64 lookup_id, Vector<ByteString> addresses)
         (*on_resolved)(move(addresses));
 }
 
-void RequestClient::find_fresh_responses(HTTP::NetworkIsolationKey const& network_isolation_key, Vector<URL::URL> const& urls, Function<void(Vector<u32>)> on_found)
+void RequestClient::find_fresh_responses(HTTP::NetworkIsolationKey const& network_isolation_key, HTTP::Cookie::IncludeCredentials include_credentials, Vector<URL::URL> const& urls, Function<void(Vector<u32>)> on_found)
 {
     auto lookup_id = m_next_fresh_response_lookup_id++;
     m_fresh_response_lookups.set(lookup_id, move(on_found));
-    async_find_fresh_responses(lookup_id, network_isolation_key, urls);
+    async_find_fresh_responses(lookup_id, network_isolation_key, include_credentials, urls);
     fail_work_started_after_connection_loss();
 }
 

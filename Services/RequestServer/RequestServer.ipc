@@ -34,8 +34,9 @@ endpoint RequestServer
     // browser's DNS settings apply to it too.
     resolve_host(u64 lookup_id, ByteString host) =|
 
-    // Tells which of the URLs the disk cache has a fresh response for, in the partition of the key. Nothing is fetched.
-    find_fresh_responses(u64 lookup_id, HTTP::NetworkIsolationKey network_isolation_key, Vector<URL::URL> urls) =|
+    // Tells which of the URLs the disk cache has a fresh response for, in the partition of the key and for
+    // requests with or without credentials. Nothing is fetched.
+    find_fresh_responses(u64 lookup_id, HTTP::NetworkIsolationKey network_isolation_key, HTTP::Cookie::IncludeCredentials include_credentials, Vector<URL::URL> urls) =|
 
     // Websocket Connection API
     websocket_connect(u64 websocket_id, URL::URL url, Optional<HTTP::NetworkIsolationKey> network_isolation_key, ByteString origin, Vector<ByteString> protocols, Vector<ByteString> extensions, Vector<HTTP::Header> additional_request_headers, u64 originating_page_id, HTTP::Cookie::SameSiteContext same_site_context) =|

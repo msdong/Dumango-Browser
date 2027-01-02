@@ -1053,12 +1053,12 @@ void ConnectionFromClient::resolve_host(u64 lookup_id, ByteString host)
 // Each URL is a query of the cache's database, so a client may not ask for any number of them at once.
 static constexpr size_t max_fresh_response_lookup_urls = 128;
 
-void ConnectionFromClient::find_fresh_responses(u64 lookup_id, HTTP::NetworkIsolationKey network_isolation_key, Vector<URL::URL> urls)
+void ConnectionFromClient::find_fresh_responses(u64 lookup_id, HTTP::NetworkIsolationKey network_isolation_key, HTTP::Cookie::IncludeCredentials include_credentials, Vector<URL::URL> urls)
 {
     Vector<u32> fresh_indices;
 
     // NB: A client only learns about the partitions it may make requests in, where a request tells it as much.
-    auto partition = network_isolation_key.disk_cache_partition();
+    auto partition = network_isolation_key.disk_cache_partition(include_credentials);
     if (m_disk_cache.has_value() && partition.has_value()
         && may_use_network_isolation_key(network_isolation_key, nullptr)
         && process_keeps_responses_under(network_isolation_key.top_level_site)) {

@@ -177,18 +177,18 @@ struct TestServer {
         } request;
         auto request_headers = HTTP::HeaderList::create({ { HTTP::TEST_CACHE_ENABLED_HEADER, "1"sv } });
         auto response_headers = HTTP::HeaderList::create({ { "Cache-Control"sv, "max-age=60"sv } });
-        auto entry = disk_cache->create_entry(request, network_isolation_key.disk_cache_partition().release_value(), url, "GET"sv, *request_headers, UnixDateTime::now());
+        auto entry = disk_cache->create_entry(request, network_isolation_key.disk_cache_partition(HTTP::Cookie::IncludeCredentials::Yes).release_value(), url, "GET"sv, *request_headers, UnixDateTime::now());
         auto& writer = entry.get<Optional<HTTP::CacheEntryWriter&>>().value();
         MUST(writer.write_status_and_reason(200, "OK"_string, *request_headers, *response_headers));
         MUST(writer.write_data("hello"sv.bytes()));
         MUST(writer.flush(request_headers));
     }
 
-    Vector<u32> find_fresh_responses(HTTP::NetworkIsolationKey const& network_isolation_key, Vector<URL::URL> urls)
+    Vector<u32> find_fresh_responses(HTTP::NetworkIsolationKey const& network_isolation_key, Vector<URL::URL> urls, HTTP::Cookie::IncludeCredentials include_credentials = HTTP::Cookie::IncludeCredentials::Yes)
     {
         static u64 next_lookup_id = 0;
         auto lookup_id = next_lookup_id++;
-        auto message = make<Messages::RequestServer::FindFreshResponses>(lookup_id, network_isolation_key, move(urls));
+        auto message = make<Messages::RequestServer::FindFreshResponses>(lookup_id, network_isolation_key, include_credentials, move(urls));
         VERIFY(!MUST(static_cast<RequestServerEndpoint::Stub&>(*connection).handle(move(message))));
 
         auto wake_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(10), [] { });
@@ -260,6 +260,7 @@ TEST_CASE(bound_client_finds_cached_responses_only_in_the_partitions_of_its_site
 
     server.bind_to_site("https://a.example"sv, "https://a.example"sv);
     EXPECT_EQ(server.find_fresh_responses(key_of_a, { unknown_url, stored_url }), (Vector<u32> { 1 }));
+    EXPECT(server.find_fresh_responses(key_of_a, { stored_url }, HTTP::Cookie::IncludeCredentials::No).is_empty());
     EXPECT(server.find_fresh_responses(key_of_b, { stored_url }).is_empty());
 
     // Neither do the keys of navigations, which a client may request with, reveal anything.
