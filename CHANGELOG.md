@@ -5,6 +5,85 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 
 ## Unreleased
 
+### Security: XHTML pages get their content security policy
+- In pages sent as XML (XHTML), the browser ignored a content security policy that the page sets in a `<meta>` element,
+  so that scripts the policy forbids could run. The sandbox of an `<iframe>` in such a page was affected the same way:
+  the XML parser gave elements their attributes only after it had put them into the page.
+
+### Security: gaps in content security policies
+- `'self'` no longer allows scripts and frames from `blob:` addresses, as in Firefox and as the standard says.
+- `require-trusted-types-for 'script'` now also applies to `importScripts()` in workers, to `eval()` in audio worklets
+  and to the address of scripts in SVG images.
+- A page from a `blob:` address lost its policy when the user went back to it.
+- `'self'` in a `<meta>` policy now works in sandboxed frames, where it blocked the scripts of the page itself.
+
+### Security: checksums of import maps are checked, and `Integrity-Policy` is supported
+- The browser ignored the `integrity` section of an import map, so a module with another content than the page expects
+  still ran. The checksums now count for imports, module scripts and preloads.
+- The `Integrity-Policy` header now works. With it, a page refuses scripts and style sheets that come without a
+  checksum. Reports of violations are not sent yet.
+
+### Security: responses with and without credentials no longer share a cache entry
+- A request that a page makes without cookies could get the stored response to one with cookies. Pages with the
+  `credentialless` embedder policy rely on never seeing such content. Both kinds are now kept apart, as in Firefox.
+
+### Security: code of event handler attributes belongs to no script
+- An `import()` in an `onclick` attribute took the nonce and the base URL of the script that called the handler. It now
+  always resolves against the document and needs a permission of its own in the policy of the page.
+
+### Security: `Cross-Origin-Opener-Policy` also separates the window name
+- A page that this policy puts in a window of its own could still read the name the window had before.
+
+### Security: what the browser loads ahead follows the policies of the page
+- While a page waits for a script, the browser already loads what comes next. It now waits with everything behind a
+  `<meta>` content security policy until that policy counts, and it follows a `<meta name="referrer">` in between. Until
+  now, requests went out that the policy forbids, and with a referrer that the page wanted to keep to itself.
+
+### Security: sandboxed documents have no storage of their own
+- The `caches` interface and `navigator.locks.query()` now refuse to work in sandboxed documents without
+  `allow-same-origin`, as the standard says and as in Firefox.
+
+### Security: sandboxed documents cannot submit forms moved into them
+- A form that an event handler moved into a sandboxed frame without `allow-forms` was still submitted.
+
+### Security: cookies with the protected name `__Host-` need a path
+- The browser accepted such cookies without `Path=/`. They then applied to a part of the website only, which the name
+  rules out. They are now refused, as in other browsers.
+
+### Security: a frame leaves the frames of other websites alone
+- A frame, such as an advertisement, could take the frame around it or next to it to another address, although that one
+  belongs to another website. As in other browsers, it can now only do so if its own website embeds that frame.
+
+### Security: isolated parts of a secure page open no unencrypted connections
+- Workers from `data:` addresses, workers of sandboxed frames and pages with a sandbox policy did not count as part of a
+  secure page and could load unencrypted content. This is now blocked as in the rest of the page.
+
+### Security: partial answers of other websites
+- A page could get an answer of another website that only says "the range does not exist" (status 416) where it asked for
+  a whole file. Such answers are now refused like other partial answers.
+
+### Security: the secret of allowed scripts stays hidden
+- Text that an attacker placed into a page could take the secret (nonce) of a script behind it by means of an unclosed
+  second `<body>` or `<html>` tag, and a style sheet could then read it. It is now hidden there as well.
+
+### Security: preloaded module scripts are checked before they run
+- A module script that was already preloaded ran without a check of the content security policy for the script element,
+  and without a check of the checksum (`integrity`) that the policy allowed it for. Both are now checked.
+
+### Security: less to learn about files of other websites
+- The timing data of a page listed the files that a style sheet of another website loads in turn, and told the size of
+  files of other websites that allow only their timing to be read. Both are now hidden, as in other browsers. The sizes
+  of files that a page may read are now available without that permission.
+
+### Security: service workers do not answer for isolated frames
+- The page of a sandboxed frame without `allow-same-origin` came from the website's service worker. It now comes from the
+  network, as in other browsers.
+
+### WebSocket connections report and check the chosen protocol
+- `WebSocket.protocol` was always empty. It now says which protocol the server chose. As the standard demands, the
+  connection fails if the server chooses a protocol or an extension the page did not ask for, or none although the page
+  asked for one. Protocol names with separators such as `,` or `/` are refused.
+
 ### Location: no more missing answers and no more crash
 - Linux: a website that asked for the location again right after it stopped watching it could crash the browser. Each
   use of the system's location service now has a connection of its own.
