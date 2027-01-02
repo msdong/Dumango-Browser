@@ -77,6 +77,7 @@ set(ABOUT_SETTINGS_RESOURCES
     fonts.js
     languages.js
     network.js
+    own-location.js
     permissions.js
     privacy.js
     clear-on-exit.js

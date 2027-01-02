@@ -24,6 +24,7 @@
 #include <LibUnicode/TimeZone.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BankingSites.h>
+#include <LibWebView/LocationSource.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/Utilities.h>
 
@@ -364,6 +365,14 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
         .default_value = ""sv,
         .array_element_type = {},
     },
+    {
+        .id = ConfigVariableID::OwnLocation,
+        .name = "location.own_location"sv,
+        .title = "Eigener Standort"sv,
+        .description = "Der Ort als Breitengrad und Längengrad, den Websites mit erlaubtem Standort bekommen. Leer heißt: das System ermittelt ihn."sv,
+        .default_value = ""sv,
+        .array_element_type = {},
+    },
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     {
         .id = ConfigVariableID::UpdateCheckInterval,
@@ -619,6 +628,9 @@ static bool config_variable_value_is_valid(ConfigVariableDefinition const& varia
 
     if (variable.id == ConfigVariableID::PreferredCamera)
         return value.as_string().bytes().size() <= 2048;
+
+    if (variable.id == ConfigVariableID::OwnLocation)
+        return value.as_string().is_empty() || parse_own_location(value.as_string()).has_value();
 
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     if (variable.id == ConfigVariableID::UpdateCheckInterval) {

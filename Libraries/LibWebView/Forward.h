@@ -18,6 +18,7 @@ class Application;
 class ApplyHistoryStep;
 class AudioServerControlClient;
 class Autocomplete;
+class LocationSource;
 class AutocompleteService;
 class BlobURLStore;
 class BrowsingSession;

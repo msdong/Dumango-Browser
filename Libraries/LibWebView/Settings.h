@@ -258,6 +258,7 @@ enum class ConfigVariableID : u8 {
     HttpsOnlyMode,
     LockSecretsAfterMinutes,
     PreferredCamera,
+    OwnLocation,
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     UpdateCheckInterval,
 #endif

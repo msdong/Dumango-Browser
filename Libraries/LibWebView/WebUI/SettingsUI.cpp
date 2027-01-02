@@ -40,6 +40,7 @@
 #include <LibWebView/PasswordExport.h>
 #include <LibWebView/ExtensionHost.h>
 #include <LibWebView/Extensions.h>
+#include <LibWebView/LocationSource.h>
 #include <LibWebView/PushService.h>
 #include <LibWebView/RequestServerManager.h>
 #include <LibWebView/WebApps.h>
@@ -79,6 +80,9 @@ static bool should_show_config_variable(ConfigVariableID id)
         return false;
     // NB: The camera row on the permissions tab chooses this one from the cameras that are plugged in.
     if (id == ConfigVariableID::PreferredCamera)
+        return false;
+    // NB: The location row on the permissions tab sets this one.
+    if (id == ConfigVariableID::OwnLocation)
         return false;
     if (id == ConfigVariableID::ShowFeedbackButton)
         return !BROWSER_IS_FINAL_RELEASE;
@@ -712,6 +716,12 @@ void SettingsUI::register_interfaces()
     register_interface("setPreferredCamera"sv, [this](auto const& data) {
         set_preferred_camera(data);
     });
+    register_interface("loadOwnLocation"sv, [this](auto const&) {
+        load_own_location();
+    });
+    register_interface("setOwnLocation"sv, [this](auto const& data) {
+        set_own_location(data);
+    });
 
     register_interface("addCustomSearchEngine"sv, [this](auto const& data) {
         add_custom_search_engine(data);
@@ -910,7 +920,7 @@ void SettingsUI::load_features()
     features.set("menuBar"_string, application.supports_system_menu_bar());
     features.set("primaryPaste"_string, application.supports_clipboard_type(Application::ClipboardType::Selection));
     features.set("verticalTabs"_string, application.supports_vertical_tabs());
-    features.set("geolocation"_string, Core::GeolocationProvider::is_available());
+    features.set("geolocation"_string, Core::GeolocationProvider::is_available() || own_location_from_settings().has_value());
     features.set("bankingWindow"_string, !application.is_banking_profile());
 
     async_send_message("loadFeatures"sv, move(features));
@@ -2539,6 +2549,29 @@ void SettingsUI::set_preferred_camera(JsonValue const& value)
         return;
     Application::settings().set_config_variable(ConfigVariableID::PreferredCamera, JsonValue { string });
     load_cameras();
+}
+
+void SettingsUI::load_own_location()
+{
+    JsonObject answer;
+    if (auto location = own_location_from_settings(); location.has_value()) {
+        answer.set("latitude"sv, location->latitude);
+        answer.set("longitude"sv, location->longitude);
+    }
+    async_send_message("ownLocation"sv, move(answer));
+}
+
+// An empty text goes back to the location the system finds.
+void SettingsUI::set_own_location(JsonValue const& value)
+{
+    if (!value.is_string())
+        return;
+    auto const& string = value.as_string();
+    if (!string.is_empty() && !parse_own_location(string).has_value())
+        return;
+    Application::settings().set_config_variable(ConfigVariableID::OwnLocation, JsonValue { string });
+    load_own_location();
+    load_features();
 }
 
 void SettingsUI::load_update_status()

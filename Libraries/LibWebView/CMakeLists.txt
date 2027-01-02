@@ -59,6 +59,7 @@ set(SOURCES
     ImageDecoderManager.cpp
     LingeringIndicator.cpp
     LocalFileRoot.cpp
+    LocationSource.cpp
     MediaSessionCoordinator.cpp
     NavigationLoader.cpp
     Omnibox.cpp

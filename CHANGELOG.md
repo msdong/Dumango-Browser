@@ -3,6 +3,21 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
+## Unreleased
+
+### Location: no more missing answers and no more crash
+- Linux: a website that asked for the location again right after it stopped watching it could crash the browser. Each
+  use of the system's location service now has a connection of its own.
+- A website that asks for the location while it, or another website, is already watching it gets the known position at
+  once. Before, it got no answer and reported after its own time limit that the location could not be found.
+- Linux: when a website starts to watch the location, it no longer first gets the position of an earlier day.
+
+### Location: a place of your own
+- Settings, permissions: under "Eigener Standort" you can set the exact place that websites with permission get, as
+  coordinates or as a link from Google Maps or OpenStreetMap. Without GPS, the system often only finds the region from
+  the internet address, and Google Maps then says that it could not determine your exact location. The place stays on the
+  device and is not synced. Linux and Windows.
+
 ## 2026.49.20 – 2027-01-02
 
 ### Security: a page cannot reach memory that was freed

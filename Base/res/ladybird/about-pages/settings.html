@@ -3448,6 +3448,17 @@
                             </div>
                         </div>
                         <div class="card-group inline-container control-row">
+                            <label for="own-location-edit">
+                                Eigener Standort
+                                <p id="own-location-description" class="description">
+                                    Ohne GPS findet das System oft nur die Region. Lege hier deinen genauen Ort fest.
+                                </p>
+                            </label>
+                            <div class="setting-controls">
+                                <button id="own-location-edit" class="secondary-button row-action">Festlegen…</button>
+                            </div>
+                        </div>
+                        <div class="card-group inline-container control-row">
                             <label for="microphone-policy">
                                 Mikrofon
                                 <p class="description">Websites dürfen danach fragen.</p>
@@ -4181,6 +4192,29 @@
             </div>
         </dialog>
 
+        <dialog id="own-location-dialog" data-section="permissions" closedby="any" aria-labelledby="own-location-title">
+            <div class="dialog-header">
+                <h3 id="own-location-title" class="dialog-title">Eigener Standort</h3>
+                <button id="own-location-close" class="close-button dialog-button" aria-label="Schließen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+            </div>
+            <div class="dialog-body">
+                <p class="description">
+                    Websites, denen du den Standort erlaubst, bekommen diesen Ort. Er bleibt auf diesem Gerät.
+                </p>
+                <p class="description">
+                    Klicke in Google Maps mit der rechten Maustaste auf deinen Ort und dann auf die Zahlen oben im Menü,
+                    um sie zu kopieren. Du kannst auch den Link zu einem Ort einfügen.
+                </p>
+                <div class="dialog-controls">
+                    <input id="own-location-input" type="text" placeholder="52.51628, 13.37771" aria-label="Koordinaten oder Link" spellcheck="false" />
+                    <button id="own-location-save" class="primary-button">Übernehmen</button>
+                </div>
+            </div>
+            <div class="dialog-footer">
+                <button id="own-location-remove" class="secondary-button bulk-action">Wieder vom System ermitteln</button>
+            </div>
+        </dialog>
+
         <dialog id="host-settings" data-section="appearance" closedby="any" aria-labelledby="host-settings-title">
             <div class="dialog-header">
                 <h3 id="host-settings-title" class="dialog-title"></h3>
@@ -4378,6 +4412,7 @@
         <script src="resource://ladybird/about-pages/settings/fonts.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/languages.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/network.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/own-location.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/permissions.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/privacy.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/clear-on-exit.js" type="module"></script>

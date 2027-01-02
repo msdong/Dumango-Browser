@@ -173,6 +173,8 @@ private:
     void load_update_status();
     void load_cameras();
     void set_preferred_camera(JsonValue const&);
+    void load_own_location();
+    void set_own_location(JsonValue const&);
 #endif
     void update_content_blocker_lists(JsonValue const&);
     void set_content_blocker_enabled(JsonValue const&);

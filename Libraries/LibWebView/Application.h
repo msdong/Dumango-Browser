@@ -332,6 +332,7 @@ public:
     // The process that finds the location may only learn after the start which source it has (the Hub learns it from
     // the UI). What sites may ask, and what their pages were told, is worked out again then.
     void location_source_changed();
+    void own_location_changed();
 
     void permission_settings_changed(Badge<ApplicationSettingsObserver>);
     void permissions_changed(Badge<ApplicationPermissionManagerObserver>, PermissionManager const&);
@@ -1078,7 +1079,7 @@ private:
     // Whether a RequestServer client may use cookies in the given context for a request for url.
     bool request_server_client_may_use_cookies_in(int client_id, URL::URL const&, Optional<HTTP::Cookie::PartitionContext> const&) const;
 
-    OwnPtr<Core::GeolocationProvider> m_geolocation_provider;
+    OwnPtr<LocationSource> m_geolocation_provider;
     OwnPtr<SpellChecker> m_spell_checker;
     OwnPtr<Translator> m_translator;
     OwnPtr<MicrophoneAuthorizer> m_microphone_authorizer;

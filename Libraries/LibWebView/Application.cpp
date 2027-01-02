@@ -85,6 +85,7 @@
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/ImageDecoderManager.h>
+#include <LibWebView/LocationSource.h>
 #include <LibWebView/NoOpDefaultBrowser.h>
 #include <LibWebView/NoOpMicrophoneAuthorizer.h>
 #include <LibWebView/NoOpNotificationBackend.h>
@@ -218,6 +219,8 @@ struct ApplicationSettingsObserver final : public SettingsObserver {
             Application::request_server_manager().disk_cache_settings_changed();
         else if (id == ConfigVariableID::DisableHighDynamicRangeSurfaces)
             Application::the().update_compositor_high_dynamic_range_surfaces();
+        else if (id == ConfigVariableID::OwnLocation)
+            Application::the().own_location_changed();
         else if (id == ConfigVariableID::LockSecretsAfterMinutes && !Application::the().secrets_are_locked())
             Application::the().note_secrets_used();
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
@@ -4710,7 +4713,7 @@ bool Application::sites_can_ask_for_location() const
 {
     // NB: Tests and WebDriver sessions get their positions from emulation, so they need no provider.
     auto has_location_source = Core::GeolocationProvider::is_available() || web_content_options().is_test_mode == IsTestMode::Yes
-        || browser_options().webdriver_browser_endpoint.has_value();
+        || browser_options().webdriver_browser_endpoint.has_value() || own_location_from_settings().has_value();
     return settings().permission_policy(Web::Permissions::PermissionName::Geolocation) == PermissionPolicy::Ask && has_location_source;
 }
 
@@ -4804,6 +4807,13 @@ void Application::location_source_changed()
         view.location_source_changed();
         return IterationDecision::Continue;
     });
+}
+
+void Application::own_location_changed()
+{
+    if (m_geolocation_provider)
+        m_geolocation_provider->set_own_location(own_location_from_settings());
+    location_source_changed();
 }
 
 Core::GeolocationAuthorization Application::geolocation_authorization()
@@ -5249,14 +5259,19 @@ DefaultBrowser& Application::default_browser()
 ErrorOr<NonnullRawPtr<Core::GeolocationProvider>> Application::ensure_geolocation_provider()
 {
     if (!m_geolocation_provider) {
-        if (!should_use_os_geolocation())
+        auto own_location = own_location_from_settings();
+        if (!own_location.has_value() && !should_use_os_geolocation())
             return Error::from_string_literal("The OS location provider is disabled");
-        m_geolocation_provider = TRY(Core::GeolocationProvider::create());
+        m_geolocation_provider = make<LocationSource>(move(own_location), [this]() -> ErrorOr<NonnullOwnPtr<Core::GeolocationProvider>> {
+            if (!should_use_os_geolocation())
+                return Error::from_string_literal("The OS location provider is disabled");
+            return Core::GeolocationProvider::create();
+        });
         m_geolocation_provider->on_authorization_change = [this] { update_os_location_authorization(); };
         update_os_location_authorization();
     }
 
-    return NonnullRawPtr { *m_geolocation_provider };
+    return NonnullRawPtr<Core::GeolocationProvider> { *m_geolocation_provider };
 }
 
 static Core::GeolocationError geolocation_provider_unavailable_error(Error const& error)
