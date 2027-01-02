@@ -574,6 +574,12 @@ impl Shape {
         vm.heap().allocate(|defer_gc| Self::new(defer_gc, realm))
     }
 
+    /// The shape this one came from, which it keeps alive. A dictionary shape and one that a prototype was changed for
+    /// have none.
+    pub fn previous(&self) -> Option<Gc<Shape>> {
+        self.previous.get()
+    }
+
     fn as_gc(&self) -> Gc<Shape> {
         Gc::from_ref(self)
     }

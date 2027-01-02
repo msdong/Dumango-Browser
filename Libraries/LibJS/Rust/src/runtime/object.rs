@@ -510,8 +510,17 @@ fn find_intrinsic_accessor(vm: &Vm, object: &Object, property_key: &PropertyKey)
 /// field added one property, which did not make the shape a dictionary.
 /// The step of a FieldsTemplate for adding the private method or accessor `value`, which changed the shape of an
 /// object from `before` to `after`, or `None` if a template can't do that again.
+/// Whether `after` is the shape that objects of `before` take with one more property and nothing else changed.
+///
+/// NB: The initializer of a field can do anything to the object, like giving it another prototype, which the steps of a
+///     template would repeat for objects whose initializer does not. Such a shape also does not keep the one it came from
+///     alive, while the shapes of the steps recorded so far rely on the last one to keep them alive.
+fn adds_one_property(before: Gc<Shape>, after: Gc<Shape>) -> bool {
+    !after.is_dictionary() && after.previous() == Some(before) && after.property_count() == before.property_count() + 1
+}
+
 fn private_method_step(value: Value, expected: Gc<Shape>, before: Gc<Shape>, after: Gc<Shape>) -> Option<FieldStep> {
-    if before != expected || after.is_dictionary() || after.property_count() != before.property_count() + 1 {
+    if before != expected || !adds_one_property(before, after) {
         return None;
     }
     Some(FieldStep {
@@ -527,13 +536,18 @@ fn field_step(
     before: Gc<Shape>,
     after: Gc<Shape>,
 ) -> Option<FieldStep> {
-    if before != expected || after.is_dictionary() || after.property_count() != before.property_count() + 1 {
+    if before != expected || !adds_one_property(before, after) {
         return None;
     }
     let private = match &field.name {
         ClassElementName::PrivateName(_) => true,
         ClassElementName::PropertyKey(key) if key.is_number() => return None,
-        ClassElementName::PropertyKey(_) => false,
+        // NB: The property that the shape added is another one if the object had the field's already and its initializer
+        //     added one.
+        ClassElementName::PropertyKey(key) => match after.lookup(key) {
+            Some(metadata) if metadata.offset + 1 == after.property_count() => false,
+            _ => return None,
+        },
     };
     let value = match field.initializer {
         ClassFieldInitializer::Value(value) => Some(value),
