@@ -28,6 +28,7 @@
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/HTML/Scripting/Fetching.h>
 #include <LibWeb/HTMLTokenizerRustFFI.h>
+#include <LibWeb/ReferrerPolicy/AbstractOperations.h>
 #include <LibWebCommon/Fetch/Infrastructure/HTTP/Statuses.h>
 #include <LibWebCommon/ReferrerPolicy/ReferrerPolicy.h>
 
@@ -73,17 +74,23 @@ void SpeculativeHTMLParser::take_unscanned_input(RustFfiTokenizerHandle* tokeniz
 
     // NB: A scan resolves URLs against the document's base URL as it was when the scan started, so once that has
     //     changed, the scan starts over.
-    auto start_over = base_url != m_document_base_url;
+    // NB: A scan that ended at a policy starts over as well, which ends it there again unless the parser has got past
+    //     the policy. What comes after it is only fetched if the policy allows it.
+    auto start_over = base_url != m_document_base_url || m_waits_for_content_security_policy;
+    m_waits_for_content_security_policy = false;
     m_document_base_url = base_url;
 
-    // NB: A scan that starts over leaves behind any base element the last one found ahead of the parser.
-    if (!rust_html_preload_scanner_append_parser_input(m_scanner, tokenizer, start_over))
+    // NB: A scan that starts over leaves behind any base element and referrer policy the last one found ahead of the
+    //     parser.
+    if (!rust_html_preload_scanner_append_parser_input(m_scanner, tokenizer, start_over)) {
         m_base_url = base_url;
+        m_referrer_policy = {};
+    }
 }
 
 void SpeculativeHTMLParser::run()
 {
-    if (m_stopped)
+    if (m_stopped || m_waits_for_content_security_policy)
         return;
 
     auto scanner_callback = [](void* context, RustFfiPreloadScannerEntry const* entry) -> bool {
@@ -92,7 +99,7 @@ void SpeculativeHTMLParser::run()
             return false;
 
         parser.process_preload_scanner_entry(*entry);
-        return !parser.m_stopped;
+        return !parser.m_stopped && !parser.m_waits_for_content_security_policy;
     };
 
     rust_html_preload_scanner_scan(m_scanner, this, scanner_callback);
@@ -146,10 +153,22 @@ CORSSettingAttribute cors_setting_from_preload_scanner(RustFfiPreloadScannerCors
     VERIFY_NOT_REACHED();
 }
 
-void issue_speculative_fetch(JS::Realm& realm, DOM::Document& document, URL::URL url, Optional<Fetch::Infrastructure::Request::Destination> destination, CORSSettingAttribute cors_setting)
+Utf16String utf16_string_from_preload_scanner(RustFfiHtmlUtf16View view)
 {
-    auto request = create_potential_CORS_request(url, destination, cors_setting);
+    return Utf16String::from_utf16(utf16_view_from_ffi(view));
+}
+
+void issue_speculative_fetch(JS::Realm& realm, DOM::Document& document, URL::URL url, RustFfiPreloadScannerEntry const& entry, ReferrerPolicy::ReferrerPolicy referrer_policy)
+{
+    auto request = create_potential_CORS_request(url, destination_from_preload_scanner(entry.destination), cors_setting_from_preload_scanner(entry.cors_setting));
     request->set_client(document.relevant_settings_object().address());
+    // NB: The policies of the document judge the request by these, so they have to be those of the element's own request. A
+    //     link that preloads a script isn't told from a script element here, and has the stricter value of the latter.
+    request->set_cryptographic_nonce_metadata(utf16_string_from_preload_scanner(entry.nonce));
+    request->set_integrity_metadata(utf16_string_from_preload_scanner(entry.integrity));
+    if (request->destination() == Fetch::Infrastructure::Request::Destination::Script)
+        request->set_parser_metadata(Fetch::Infrastructure::Request::ParserMetadata::ParserInserted);
+    request->set_referrer_policy(referrer_policy);
 
     // AD-HOC: The spec expects caching rules, which are not yet fully specified, to stop the normal parser from fetching
     //         the same resource again. A response the HTTP cache can't store would be fetched twice, so once the
@@ -198,11 +217,6 @@ void issue_speculative_fetch(JS::Realm& realm, DOM::Document& document, URL::URL
     (void)Fetch::Fetching::fetch(realm, request, Fetch::Infrastructure::FetchAlgorithms::create(move(fetch_algorithms_input)));
 }
 
-Utf16String utf16_string_from_preload_scanner(RustFfiHtmlUtf16View view)
-{
-    return Utf16String::from_utf16(utf16_view_from_ffi(view));
-}
-
 bool media_attribute_matches_environment(DOM::Document const& document, RustFfiPreloadScannerEntry const& entry)
 {
     auto media = utf16_string_from_preload_scanner(entry.media);
@@ -215,7 +229,7 @@ bool media_attribute_matches_environment(DOM::Document const& document, RustFfiP
 // fetched in CORS mode, and a server that only sends Access-Control-Allow-Origin in reply to an Origin header answers
 // a no-cors request without it. So the real fetch, served that response from the cache, fails its CORS check.
 // https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-single-module-script
-void issue_speculative_module_fetch(DOM::Document& document, URL::URL const& url, RustFfiPreloadScannerEntry const& entry, Fetch::Infrastructure::Request::Destination destination, Fetch::Infrastructure::Request::ParserMetadata parser_metadata)
+void issue_speculative_module_fetch(DOM::Document& document, URL::URL const& url, RustFfiPreloadScannerEntry const& entry, ReferrerPolicy::ReferrerPolicy referrer_policy, Fetch::Infrastructure::Request::Destination destination, Fetch::Infrastructure::Request::ParserMetadata parser_metadata)
 {
     auto& settings_object = document.relevant_settings_object();
     auto integrity_metadata = entry.integrity_present
@@ -226,7 +240,7 @@ void issue_speculative_module_fetch(DOM::Document& document, URL::URL const& url
         .integrity_metadata = move(integrity_metadata),
         .parser_metadata = parser_metadata,
         .credentials_mode = cors_settings_attribute_credentials_mode(cors_setting_from_preload_scanner(entry.cors_setting)),
-        .referrer_policy = ReferrerPolicy::from_string(utf16_string_from_preload_scanner(entry.referrer_policy)).value_or(ReferrerPolicy::ReferrerPolicy::EmptyString),
+        .referrer_policy = referrer_policy,
         .fetch_priority = Fetch::Infrastructure::request_priority_from_string(utf16_string_from_preload_scanner(entry.fetch_priority)).value_or(Fetch::Infrastructure::Request::Priority::Auto),
     };
 
@@ -253,22 +267,22 @@ void issue_speculative_module_fetch(DOM::Document& document, URL::URL const& url
 }
 
 // https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload
-void issue_speculative_modulepreload_fetch(DOM::Document& document, URL::URL const& url, RustFfiPreloadScannerEntry const& entry)
+void issue_speculative_modulepreload_fetch(DOM::Document& document, URL::URL const& url, RustFfiPreloadScannerEntry const& entry, ReferrerPolicy::ReferrerPolicy referrer_policy)
 {
     auto destination = destination_from_preload_scanner(entry.destination);
     VERIFY(destination.has_value());
 
     // The link's script fetch options have parser metadata "not-parser-inserted".
-    issue_speculative_module_fetch(document, url, entry, *destination, Fetch::Infrastructure::Request::ParserMetadata::NotParserInserted);
+    issue_speculative_module_fetch(document, url, entry, referrer_policy, *destination, Fetch::Infrastructure::Request::ParserMetadata::NotParserInserted);
 }
 
 // https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
 // A module script element's src is fetched as an external module script graph, whose root request "fetch a single
 // module script" builds with destination "script" — and with parser metadata "parser-inserted", since the parser
 // inserts the element the speculative parser found.
-void issue_speculative_module_script_fetch(DOM::Document& document, URL::URL const& url, RustFfiPreloadScannerEntry const& entry)
+void issue_speculative_module_script_fetch(DOM::Document& document, URL::URL const& url, RustFfiPreloadScannerEntry const& entry, ReferrerPolicy::ReferrerPolicy referrer_policy)
 {
-    issue_speculative_module_fetch(document, url, entry, Fetch::Infrastructure::Request::Destination::Script, Fetch::Infrastructure::Request::ParserMetadata::ParserInserted);
+    issue_speculative_module_fetch(document, url, entry, referrer_policy, Fetch::Infrastructure::Request::Destination::Script, Fetch::Infrastructure::Request::ParserMetadata::ParserInserted);
 }
 
 }
@@ -289,6 +303,18 @@ void SpeculativeHTMLParser::process_preload_scanner_entry(RustFfiPreloadScannerE
             m_base_url = parsed.release_value();
         return;
 
+    case RustFfiPreloadScannerAction::ReferrerPolicy:
+        //    - A meta element whose name attribute is referrer.
+        if (auto policy = ReferrerPolicy::from_meta_element_content(url_view); policy.has_value())
+            m_referrer_policy = policy;
+        return;
+
+    case RustFfiPreloadScannerAction::ContentSecurityPolicy:
+        //    - A meta element whose http-equiv attribute is in the Content security policy state.
+        // NB: Instead of enforcing a policy the document does not have yet, the scan ends until it has, as in Blink.
+        m_waits_for_content_security_policy = true;
+        return;
+
     case RustFfiPreloadScannerAction::Fetch:
     case RustFfiPreloadScannerAction::ModuleScript:
         break;
@@ -298,8 +324,6 @@ void SpeculativeHTMLParser::process_preload_scanner_entry(RustFfiPreloadScannerE
         break;
     }
 
-    // FIXME: A meta element whose http-equiv attribute is in the Content security policy state.
-    // FIXME: A meta element whose name attribute is referrer.
     // FIXME: A meta element whose name attribute is viewport.
 
     // 2. Let url be the URL that element would fetch if it was processed normally. If there is no such
@@ -318,12 +342,15 @@ void SpeculativeHTMLParser::process_preload_scanner_entry(RustFfiPreloadScannerE
     // 4. Otherwise, fetch url as if the element was processed normally, and add url to the list of
     //    speculative fetch URLs.
     m_document->add_speculative_fetch_url(*url);
+    auto referrer_policy = ReferrerPolicy::from_string(utf16_string_from_preload_scanner(entry.referrer_policy)).value_or(ReferrerPolicy::ReferrerPolicy::EmptyString);
+    if (referrer_policy == ReferrerPolicy::ReferrerPolicy::EmptyString)
+        referrer_policy = m_referrer_policy.value_or(ReferrerPolicy::ReferrerPolicy::EmptyString);
     if (entry.action == RustFfiPreloadScannerAction::ModulePreload)
-        issue_speculative_modulepreload_fetch(*m_document, *url, entry);
+        issue_speculative_modulepreload_fetch(*m_document, *url, entry, referrer_policy);
     else if (entry.action == RustFfiPreloadScannerAction::ModuleScript)
-        issue_speculative_module_script_fetch(*m_document, *url, entry);
+        issue_speculative_module_script_fetch(*m_document, *url, entry, referrer_policy);
     else
-        issue_speculative_fetch(m_document->relevant_settings_object().realm(), *m_document, *url, destination_from_preload_scanner(entry.destination), cors_setting_from_preload_scanner(entry.cors_setting));
+        issue_speculative_fetch(m_document->relevant_settings_object().realm(), *m_document, *url, entry, referrer_policy);
 }
 
 }

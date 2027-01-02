@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // In a policy of a meta element, 'self' is the origin that the document came from, although a sandbox gives the
+    // document an opaque origin.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const script = await server.createEcho("GET", "/self-in-a-sandboxed-document.js", {
+            status: 200,
+            headers: { "Content-Type": "text/javascript" },
+            body: `parent.postMessage("script of the same origin ran", "*");`,
+        });
+        const otherScript = new URL(script);
+        otherScript.hostname = uniqueLocalhostHostname("self-in-a-sandboxed-document");
+        const page = await server.createEcho("GET", "/self-in-a-sandboxed-document", {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+            body: `<!DOCTYPE html>
+                <head><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline'"></head>
+                <script src="${otherScript}"><\/script>
+                <script>parent.postMessage("origin: " + origin, "*");<\/script>
+                <script src="${script}"><\/script>`,
+        });
+        const frame = document.createElement("iframe");
+        frame.sandbox = "allow-scripts";
+        onmessage = ({ data }) => println(data);
+        await new Promise(resolve => {
+            frame.onload = resolve;
+            frame.src = page;
+            document.body.append(frame);
+        });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        frame.remove();
+    });
+</script>

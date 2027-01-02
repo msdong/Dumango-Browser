@@ -8,6 +8,7 @@
 #pragma once
 
 #include <AK/Forward.h>
+#include <AK/Utf16View.h>
 #include <LibWeb/Forward.h>
 #include <LibWebCommon/ReferrerPolicy/ReferrerPolicy.h>
 
@@ -17,6 +18,9 @@ enum class OriginOnly {
     Yes,
     No,
 };
+
+// The referrer policy that the content attribute of a meta element with the name "referrer" sets, if it sets one.
+Optional<ReferrerPolicy> from_meta_element_content(Utf16View);
 
 ReferrerPolicy parse_a_referrer_policy_from_a_referrer_policy_header(Fetch::Infrastructure::Response const&);
 void set_request_referrer_policy_on_redirect(Fetch::Infrastructure::Request&, Fetch::Infrastructure::Response const&);

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<script src="../../include.js"></script>
+<script>
+    // While the parser waits for a script, the speculative parser scans ahead. What it finds there must only be fetched
+    // the way the parser would fetch it later, with the referrer policy and the Content Security Policy that meta
+    // elements in between set.
+    asyncTest(async done => {
+        internals.setTestTimeout(15000);
+
+        const server = httpTestServer();
+        const run = crypto.randomUUID();
+        const gate = `${run}-parser`;
+        const path = name => `/speculative-html-parser-policies-${run}-${name}`;
+        const javascriptHeaders = { "Content-Type": "text/javascript" };
+
+        const blockerURL = await server.createEcho("GET", path("blocker.js"), {
+            status: 200,
+            headers: javascriptHeaders,
+            body: "",
+            wait_for_unblock: gate,
+        });
+        const scriptURL = await server.createEcho("GET", path("script.js"), { status: 200, headers: javascriptHeaders, body: "" });
+        const imageURL = await server.createEcho("GET", path("image.png"), { status: 200, headers: { "Content-Type": "image/png" }, body: "" });
+
+        const scriptStartTag = "<scr" + "ipt";
+        const scriptEndTag = "</scr" + "ipt>";
+        const pageURL = await server.createEcho("GET", path("page.html"), {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+            body: `<!DOCTYPE html><head>
+                ${scriptStartTag} src="${blockerURL}">${scriptEndTag}
+                <meta name="referrer" content="never">
+                ${scriptStartTag} src="${scriptURL}">${scriptEndTag}
+                <meta http-equiv="Content-Security-Policy" content="img-src 'none'">
+                </head><body><img src="${imageURL}">`,
+        });
+
+        const recordedHeaders = async url => {
+            try {
+                const response = await fetch(server.recordedRequestHeadersURL(url));
+                if (!response.ok)
+                    return null;
+                const headers = await response.json();
+                return Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+            } catch {
+                return null;
+            }
+        };
+
+        const frame = document.createElement("iframe");
+        const frameLoaded = new Promise(resolve => (frame.onload = resolve));
+        frame.src = pageURL;
+        document.body.appendChild(frame);
+
+        // The parser is stuck on the blocking script, so the only request the script can have received is speculative.
+        let headers;
+        while (!(headers = await recordedHeaders(scriptURL))) {}
+        println(`speculative fetch after the referrer policy sends a referrer: ${"referer" in headers}`);
+
+        await fetch(`${server.baseURL}/unblock/${gate}`);
+        await frameLoaded;
+        println(`image that the Content Security Policy blocks was requested: ${(await recordedHeaders(imageURL)) !== null}`);
+        done();
+    });
+</script>

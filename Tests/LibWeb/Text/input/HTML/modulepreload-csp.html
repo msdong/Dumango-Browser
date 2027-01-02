@@ -86,11 +86,13 @@
         frame.src = pageURL;
         document.body.appendChild(frame);
 
-        while (!await hasRecordedRequest(moduleURL)) { }
+        // The speculative parser finds the blocking script first, and nothing behind the policy until that one counts.
+        while (!await hasRecordedRequest(parserBlockerURL)) { }
         await fetch(`${server.baseURL}/unblock/${parserGate}`);
 
         const results = await resultsPromise;
-        println(`${results.speculativeRequestCount === 1 && results.linkEvent === "error" && results.importRejected ? "PASS" : "FAIL"}: speculative module preload does not bypass a later CSP meta policy`);
+        const requested = await hasRecordedRequest(moduleURL);
+        println(`${!requested && results.speculativeRequestCount === 1 && results.linkEvent === "error" && results.importRejected ? "PASS" : "FAIL"}: speculative module preload does not bypass a later CSP meta policy`);
         done();
     });
 </script>

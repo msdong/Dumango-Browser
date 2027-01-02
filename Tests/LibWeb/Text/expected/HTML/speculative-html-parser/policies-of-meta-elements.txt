@@ -1,0 +1,2 @@
+speculative fetch after the referrer policy sends a referrer: false
+image that the Content Security Policy blocks was requested: false

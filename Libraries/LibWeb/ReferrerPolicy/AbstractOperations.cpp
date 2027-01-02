@@ -17,6 +17,22 @@
 
 namespace Web::ReferrerPolicy {
 
+// https://html.spec.whatwg.org/multipage/semantics.html#meta-referrer
+Optional<ReferrerPolicy> from_meta_element_content(Utf16View value)
+{
+    // 5. If value is one of the values given in the first column of the following table, then set value to the value
+    //    given in the second column:
+    if (value.equals_ignoring_ascii_case(u"never"sv))
+        return ReferrerPolicy::NoReferrer;
+    if (value.equals_ignoring_ascii_case(u"default"sv))
+        return DEFAULT_REFERRER_POLICY;
+    if (value.equals_ignoring_ascii_case(u"always"sv))
+        return ReferrerPolicy::UnsafeURL;
+    if (value.equals_ignoring_ascii_case(u"origin-when-crossorigin"sv))
+        return ReferrerPolicy::OriginWhenCrossOrigin;
+    return from_string(value);
+}
+
 // https://w3c.github.io/webappsec-referrer-policy/#parse-referrer-policy-from-header
 ReferrerPolicy parse_a_referrer_policy_from_a_referrer_policy_header(Fetch::Infrastructure::Response const& response)
 {

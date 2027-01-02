@@ -22,6 +22,8 @@
 #include <LibWeb/HTML/PolicyContainers.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/Page/Page.h>
+#include <LibWeb/ReferrerPolicy/AbstractOperations.h>
+#include <LibWebCommon/Fetch/Infrastructure/URL.h>
 #include <LibWebCommon/Infra/CharacterTypes.h>
 
 namespace Web::HTML {
@@ -87,27 +89,16 @@ void HTMLMetaElement::update_referrer_policy()
     if (!content.has_value() || content->is_empty())
         return;
 
-    // 4. Let value be the value of element's content attribute, converted to ASCII lowercase.
-    auto value = content->utf16_view();
+    // 4-5. Let value be the value of element's content attribute, converted to ASCII lowercase, and with the historical
+    //      names replaced.
+    auto policy = ReferrerPolicy::from_meta_element_content(content->utf16_view());
 
-    // 5. If value is one of the values given in the first column of the following table, then set value to the value given in the second column:
-    ReferrerPolicy::ReferrerPolicy policy;
-    if (value.equals_ignoring_ascii_case(u"never"sv))
-        policy = ReferrerPolicy::ReferrerPolicy::NoReferrer;
-    else if (value.equals_ignoring_ascii_case(u"default"sv))
-        policy = ReferrerPolicy::DEFAULT_REFERRER_POLICY;
-    else if (value.equals_ignoring_ascii_case(u"always"sv))
-        policy = ReferrerPolicy::ReferrerPolicy::UnsafeURL;
-    else if (value.equals_ignoring_ascii_case(u"origin-when-crossorigin"sv))
-        policy = ReferrerPolicy::ReferrerPolicy::OriginWhenCrossOrigin;
     // 6. If value is a referrer policy, then...
-    else if (auto parsed_policy = ReferrerPolicy::from_string(value); parsed_policy.has_value())
-        policy = *parsed_policy;
-    else
+    if (!policy.has_value())
         return;
 
     // 6. ...set element's node document's policy container's referrer policy to policy.
-    document().policy_container()->referrer_policy = policy;
+    document().policy_container()->referrer_policy = *policy;
 }
 
 void HTMLMetaElement::inserted()
@@ -216,7 +207,11 @@ void HTMLMetaElement::inserted()
             policy->remove_directive(ContentSecurityPolicy::Directives::Names::Sandbox);
 
             // FIXME: File spec issue stating the policy's self origin isn't set here.
-            policy->set_self_origin(document().origin());
+            // INTEROP: 'self' is the origin that the document came from, as it is for a policy of its response, even if a
+            //          sandbox gives the document an opaque origin, which no URL would match.
+            auto const& document_origin = document().origin();
+            auto const& document_url = document().url();
+            policy->set_self_origin(document_origin.is_opaque() && Fetch::Infrastructure::is_http_or_https_scheme(document_url.scheme()) ? document_url.origin() : document_origin);
 
             // 5. Enforce the policy policy.
             // NB: This goes in the document's own policy container, which for a document with a browsing context is

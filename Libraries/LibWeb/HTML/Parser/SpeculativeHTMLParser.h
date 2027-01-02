@@ -6,11 +6,13 @@
 
 #pragma once
 
+#include <AK/Optional.h>
 #include <LibGC/Ptr.h>
 #include <LibJS/Heap/Cell.h>
 #include <LibURL/URL.h>
 #include <LibWeb/Forward.h>
 #include <LibWeb/HTML/Parser/ParserScriptingMode.h>
+#include <LibWebCommon/ReferrerPolicy/ReferrerPolicy.h>
 
 struct RustFfiPreloadScanner;
 struct RustFfiPreloadScannerEntry;
@@ -45,6 +47,10 @@ private:
     RustFfiPreloadScanner* m_scanner { nullptr };
     URL::URL m_base_url;
     URL::URL m_document_base_url;
+    // The referrer policy of a meta element that the scan found ahead of the parser.
+    Optional<ReferrerPolicy::ReferrerPolicy> m_referrer_policy;
+    // Whether the scan ended at a meta element with a Content-Security-Policy that the document does not have yet.
+    bool m_waits_for_content_security_policy { false };
     bool m_stopped { false };
 };
 

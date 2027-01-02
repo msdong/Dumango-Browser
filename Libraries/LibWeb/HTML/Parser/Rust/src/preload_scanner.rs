@@ -27,6 +27,10 @@ pub enum RustFfiPreloadScannerAction {
     Fetch = 1,
     ModulePreload = 2,
     ModuleScript = 3,
+    /// A meta element that sets the referrer policy, with its content in place of a URL.
+    ReferrerPolicy = 4,
+    /// A meta element with a Content-Security-Policy.
+    ContentSecurityPolicy = 5,
 }
 
 #[repr(C)]
@@ -247,6 +251,8 @@ fn process_start_tag(
         process_link(attributes, callback)
     } else if *tag_name == tag_name!("img") {
         process_img(attributes, callback)
+    } else if *tag_name == tag_name!("meta") {
+        process_meta(attributes, callback)
     } else {
         true
     }
@@ -279,6 +285,34 @@ pub(crate) fn tokenizer_state_after_start_tag(tag_name: &HtmlName, scripting_ena
     } else {
         None
     }
+}
+
+fn process_meta(attributes: &[Attribute], callback: &mut impl FnMut(&RustFfiPreloadScannerEntry) -> bool) -> bool {
+    let has_keyword = |name, keyword: &[u8]| {
+        attribute_value(attributes, name).is_some_and(|value| keyword_bytes(value).eq_ignore_ascii_case(keyword))
+    };
+    let Some(content) = attribute_value(attributes, attribute_name!("content")) else {
+        return true;
+    };
+    let action = if has_keyword(attribute_name!("http-equiv"), b"content-security-policy") {
+        RustFfiPreloadScannerAction::ContentSecurityPolicy
+    } else if has_keyword(attribute_name!("name"), b"referrer") {
+        RustFfiPreloadScannerAction::ReferrerPolicy
+    } else {
+        return true;
+    };
+    if content.is_empty() {
+        return true;
+    }
+
+    emit_entry(
+        callback,
+        action,
+        content,
+        RustFfiPreloadScannerDestination::None,
+        RustFfiPreloadScannerCorsSetting::NoCors,
+        None,
+    )
 }
 
 fn process_base(attributes: &[Attribute], callback: &mut impl FnMut(&RustFfiPreloadScannerEntry) -> bool) -> bool {
@@ -679,6 +713,31 @@ mod tests {
                     destination: RustFfiPreloadScannerDestination::Image,
                     cors_setting: RustFfiPreloadScannerCorsSetting::NoCors,
                 },
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_policies_of_meta_elements() {
+        let entries = collect(
+            r#"
+                <meta name="viewport" content="width=device-width">
+                <meta name="Referrer" content="no-referrer">
+                <meta http-equiv="refresh" content="1">
+                <meta http-equiv="Content-Security-Policy" content="img-src 'none'">
+                <meta http-equiv="Content-Security-Policy" content="">
+                <template><meta name="referrer" content="origin"></template>
+            "#,
+        );
+
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| (entry.action, entry.url.as_str()))
+                .collect::<Vec<_>>(),
+            vec![
+                (RustFfiPreloadScannerAction::ReferrerPolicy, "no-referrer"),
+                (RustFfiPreloadScannerAction::ContentSecurityPolicy, "img-src 'none'"),
             ]
         );
     }
