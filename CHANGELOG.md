@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## 2026.49.19 – unreleased
+## 2026.49.19 – 2027-01-02
 
 ### Security: a tab's processes stay apart more strictly
 - A page's process could, if an attacker had taken it over, reach files of a local page in the same tab's history, or
