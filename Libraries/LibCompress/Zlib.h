@@ -18,6 +18,7 @@ class ZlibDecompressor final : public GenericZlibDecompressor {
 public:
     static ErrorOr<NonnullOwnPtr<ZlibDecompressor>> create(MaybeOwned<Stream>);
     static ErrorOr<ByteBuffer> decompress_all(ReadonlyBytes);
+    static ErrorOr<ByteBuffer> decompress_at_most(ReadonlyBytes, size_t maximum_size);
 
 private:
     ZlibDecompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, z_stream* zstream)

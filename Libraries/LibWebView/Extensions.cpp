@@ -159,7 +159,7 @@ ErrorOr<HashMap<String, ByteBuffer>> read_extension_archive(ReadonlyBytes archiv
         if (method == 0)
             contents = TRY(ByteBuffer::copy(data));
         else if (method == 8)
-            contents = TRY(Compress::DeflateDecompressor::decompress_all(data));
+            contents = TRY(Compress::DeflateDecompressor::decompress_at_most(data, uncompressed_size));
         else
             return Error::from_string_literal("The archive uses an unknown compression");
         if (contents.size() != uncompressed_size || crc32(contents) != expected_crc)

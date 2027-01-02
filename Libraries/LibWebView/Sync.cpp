@@ -465,9 +465,9 @@ ErrorOr<DeviceFile> open_device_file(ReadonlyBytes bytes, Keyring const& keyring
     if (!bytes.starts_with(FILE_MAGIC.bytes()))
         return Error::from_string_literal("The file is no sync file of Dumango Browser");
     auto compressed = TRY(Crypto::Cipher::aes_256_gcm_open(keyring.data_key, bytes.slice(FILE_MAGIC.length())));
-    auto plaintext = Compress::ZlibDecompressor::decompress_all(compressed);
+    auto plaintext = Compress::ZlibDecompressor::decompress_at_most(compressed, MAXIMUM_PLAINTEXT_SIZE);
     secure_zero(compressed.data(), compressed.size());
-    if (plaintext.is_error() || plaintext.value().size() > MAXIMUM_PLAINTEXT_SIZE)
+    if (plaintext.is_error())
         return Error::from_string_literal("The sync file is damaged");
     auto json = JsonValue::from_string(StringView { plaintext.value().bytes() });
     secure_zero(plaintext.value().data(), plaintext.value().size());

@@ -7,6 +7,7 @@
 #include <AK/ByteBuffer.h>
 #include <AK/MaybeOwned.h>
 #include <AK/MemoryStream.h>
+#include <LibCompress/Deflate.h>
 #include <LibCompress/Zlib.h>
 #include <LibTest/TestCase.h>
 
@@ -74,4 +75,20 @@ TEST_CASE(zlib_decompress_with_missing_end_bits)
 
     auto decompressed = TRY_OR_FAIL(Compress::ZlibDecompressor::decompress_all(compressed));
     EXPECT_EQ(decompressed.span(), uncompressed.span());
+}
+
+TEST_CASE(decompressing_stops_at_the_maximum_size)
+{
+    auto zeros = TRY_OR_FAIL(ByteBuffer::create_zeroed(1 * MiB));
+    auto compressed = TRY_OR_FAIL(Compress::ZlibCompressor::compress_all(zeros));
+    EXPECT(compressed.size() < 4 * KiB);
+
+    EXPECT_EQ(TRY_OR_FAIL(Compress::ZlibDecompressor::decompress_at_most(compressed, zeros.size())), zeros);
+    EXPECT(Compress::ZlibDecompressor::decompress_at_most(compressed, zeros.size() - 1).is_error());
+    EXPECT(Compress::ZlibDecompressor::decompress_at_most(compressed, 0).is_error());
+
+    // NB: The deflate data of the zlib format is between a header of two bytes and a checksum of four.
+    auto deflated = compressed.bytes().slice(2, compressed.size() - 6);
+    EXPECT_EQ(TRY_OR_FAIL(Compress::DeflateDecompressor::decompress_at_most(deflated, zeros.size())), zeros);
+    EXPECT(Compress::DeflateDecompressor::decompress_at_most(deflated, zeros.size() - 1).is_error());
 }

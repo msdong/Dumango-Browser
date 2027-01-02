@@ -23,4 +23,9 @@ ErrorOr<ByteBuffer> DeflateDecompressor::decompress_all(ReadonlyBytes bytes)
     return ::Compress::decompress_all<DeflateDecompressor>(bytes);
 }
 
+ErrorOr<ByteBuffer> DeflateDecompressor::decompress_at_most(ReadonlyBytes bytes, size_t maximum_size)
+{
+    return ::Compress::decompress_at_most<DeflateDecompressor>(bytes, maximum_size);
+}
+
 }

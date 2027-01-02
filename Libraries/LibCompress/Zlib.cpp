@@ -23,6 +23,11 @@ ErrorOr<ByteBuffer> ZlibDecompressor::decompress_all(ReadonlyBytes bytes)
     return ::Compress::decompress_all<ZlibDecompressor>(bytes);
 }
 
+ErrorOr<ByteBuffer> ZlibDecompressor::decompress_at_most(ReadonlyBytes bytes, size_t maximum_size)
+{
+    return ::Compress::decompress_at_most<ZlibDecompressor>(bytes, maximum_size);
+}
+
 ErrorOr<ByteBuffer> ZlibCompressor::compress_all(ReadonlyBytes bytes)
 {
     auto bound = compressBound(static_cast<uLong>(bytes.size()));

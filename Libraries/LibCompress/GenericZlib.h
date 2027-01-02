@@ -52,4 +52,20 @@ ErrorOr<ByteBuffer> decompress_all(ReadonlyBytes bytes)
     return TRY(deflate_stream->read_until_eof(4096));
 }
 
+// Gives up once there is more than the maximum: a few kilobytes of compressed data may hold many megabytes.
+template<class T>
+ErrorOr<ByteBuffer> decompress_at_most(ReadonlyBytes bytes, size_t maximum_size)
+{
+    auto stream = TRY(T::create(MaybeOwned<Stream>(make<AK::FixedMemoryStream>(bytes))));
+    ByteBuffer output;
+    while (!stream->is_eof()) {
+        auto size_before = output.size();
+        auto decompressed_size = TRY(stream->read_some(TRY(output.get_bytes_for_writing(4096)))).size();
+        output.resize(size_before + decompressed_size);
+        if (output.size() > maximum_size)
+            return Error::from_string_literal("The data decompresses to too much");
+    }
+    return output;
+}
+
 }

@@ -18,6 +18,7 @@ class DeflateDecompressor final : public GenericZlibDecompressor {
 public:
     static ErrorOr<NonnullOwnPtr<DeflateDecompressor>> create(MaybeOwned<Stream>);
     static ErrorOr<ByteBuffer> decompress_all(ReadonlyBytes);
+    static ErrorOr<ByteBuffer> decompress_at_most(ReadonlyBytes, size_t maximum_size);
 
 private:
     DeflateDecompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, z_stream* zstream)
