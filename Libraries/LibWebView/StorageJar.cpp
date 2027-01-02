@@ -301,6 +301,9 @@ Optional<String> site_of_storage_key(String const& storage_key)
     // NB: Storage that another site keeps in a site's pages counts for the site of the pages.
     auto parts = Web::StorageAPI::parts_of_storage_key_string(storage_key);
     auto url = URL::Parser::basic_parse(parts.top_level_site.value_or(parts.origin));
+    // NB: A local file or a page with an opaque origin is of no site the user could find, so what it embeds counts for its own site.
+    if (parts.top_level_site.has_value() && (!url.has_value() || !url->host().has_value() || url->serialized_host().is_empty()))
+        url = URL::Parser::basic_parse(parts.origin);
     if (!url.has_value() || !url->host().has_value())
         return {};
 

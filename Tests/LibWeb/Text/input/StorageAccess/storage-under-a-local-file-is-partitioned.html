@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // A page without a site, like the local file this test is, is of another site than everything it embeds. So a frame in
+    // it sees none of the storage its site has as a page of its own.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const runId = crypto.randomUUID();
+        const otherSite = uniqueLocalhostHostname("storage-under-local-file");
+
+        const htmlEcho = async (name, headers, body) => {
+            const url = new URL(
+                await server.createEcho("GET", `/storage-under-local-file/${runId}/${name}.html`, {
+                    status: 200,
+                    headers: { "Content-Type": "text/html", "Cache-Control": "no-store", ...headers },
+                    body: `<!DOCTYPE html><body>${body}</body>`,
+                })
+            );
+            url.hostname = otherSite;
+            return url.href;
+        };
+        const nextMessage = () =>
+            new Promise(resolve => window.addEventListener("message", event => resolve(event.data), { once: true }));
+
+        const pageURL = await htmlEcho(
+            "page",
+            {},
+            `<script>
+                localStorage.setItem("visited", "yes");
+                opener.postMessage(localStorage.getItem("visited"), "*");
+            <\/script>`
+        );
+        const frameURL = await htmlEcho(
+            "frame",
+            {},
+            `<script>
+                const before = localStorage.getItem("visited");
+                localStorage.setItem("embedded", "yes");
+                top.postMessage(before + ", keeps its own: " + localStorage.getItem("embedded"), "*");
+            <\/script>`
+        );
+        let message = nextMessage();
+        const page = window.open(pageURL);
+        println(`As a page of its own: ${await message}`);
+        page.close();
+
+        message = nextMessage();
+        const frame = document.createElement("iframe");
+        frame.src = frameURL;
+        document.body.append(frame);
+        println(`In a local file: ${await message}`);
+        frame.remove();
+    });
+</script>

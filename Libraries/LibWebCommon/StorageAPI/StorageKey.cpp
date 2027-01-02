@@ -18,9 +18,11 @@ StorageKey obtain_a_storage_key_for_non_storage_purposes(URL::Origin const& orig
 
     // AD-HOC: Client-Side Storage Partitioning. An origin embedded by a page of another site gets the key of that
     //         site's partition, so that what goes by the key, such as a BroadcastChannel, stays within it.
-    if (top_level_origin.has_value() && !top_level_origin->is_opaque() && !origin.is_opaque() && !top_level_origin->is_same_site(origin)) {
-        if (auto site = URL::Site::serialize_for_partitioning(*top_level_origin); site.has_value())
-            key.top_level_site = site->to_utf8();
+    // NB: A page without a site, such as a local file, is of another site than everything it embeds too. All such pages
+    //     share one partition: one for each page would be left behind in the storage forever.
+    if (top_level_origin.has_value() && !origin.is_opaque() && !top_level_origin->is_same_site(origin)) {
+        auto site = URL::Site::serialize_for_partitioning(*top_level_origin);
+        key.top_level_site = site.has_value() ? site->to_utf8() : "null"_string;
     }
     return key;
 }
