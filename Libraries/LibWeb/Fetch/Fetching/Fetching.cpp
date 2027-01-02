@@ -265,20 +265,20 @@ private:
     HashMap<Utf16String, NonnullRefPtr<HTTP::MemoryCache>> m_cache;
 };
 
-Optional<Utf16String> http_cache_partition(Infrastructure::Request const& request)
+Optional<Utf16String> http_cache_partition(Infrastructure::Request const& request, HTTP::Cookie::IncludeCredentials include_credentials)
 {
     auto key = Infrastructure::determine_the_network_partition_key(request);
 
     // NB: We partition this cache like RequestServer's disk cache, which a request from a document with an opaque
     //     origin does not use.
-    return key.has_value() ? key->disk_cache_partition() : OptionalNone {};
+    return key.has_value() ? key->disk_cache_partition(include_credentials) : OptionalNone {};
 }
 
 // https://fetch.spec.whatwg.org/#determine-the-http-cache-partition
-static RefPtr<HTTP::MemoryCache> determine_the_http_cache_partition(Infrastructure::Request const& request)
+static RefPtr<HTTP::MemoryCache> determine_the_http_cache_partition(Infrastructure::Request const& request, HTTP::Cookie::IncludeCredentials include_credentials)
 {
     // 1. Let key be the result of determining the network partition key given request.
-    auto partition = http_cache_partition(request);
+    auto partition = http_cache_partition(request, include_credentials);
 
     // 2. If key is null, then return null.
     if (!partition.has_value())
@@ -979,18 +979,18 @@ GC::Ptr<PendingResponse> main_fetch(JS::Realm& realm, Infrastructure::FetchParam
                 response = internal_response = Infrastructure::Response::network_error("Response was blocked"_string);
             }
 
-            // 21. If response’s type is "opaque", internalResponse’s status is 206, internalResponse’s range-requested
-            //     flag is set, and request’s header list does not contain `Range`, then set response and
-            //     internalResponse to a network error.
+            // 21. If response’s type is "opaque", internalResponse’s status is a range status, internalResponse’s
+            //     range-requested flag is set, and request’s header list does not contain `Range`, then set response
+            //     and internalResponse to a network error.
             // NOTE: Traditionally, APIs accept a ranged response even if a range was not requested. This prevents a
             //       partial response from an earlier ranged request being provided to an API that did not make a range
             //       request.
             if (response->type() == Infrastructure::Response::Type::Opaque
-                && internal_response->status() == 206
+                && (internal_response->status() == 206 || internal_response->status() == 416)
                 && internal_response->range_requested()
                 && !request->header_list()->contains("Range"sv)) {
                 fetch_params->discard_response_body(*internal_response);
-                response = internal_response = Infrastructure::Response::network_error("Response has status 206 and 'range-requested' flag set, but request has no 'Range' header"_string);
+                response = internal_response = Infrastructure::Response::network_error("Response has a range status and 'range-requested' flag set, but request has no 'Range' header"_string);
             }
 
             // 22. If response is not a network error and either request’s method is `HEAD` or `CONNECT`, or
@@ -1185,13 +1185,20 @@ void fetch_response_handover(JS::Realm& realm, Infrastructure::FetchParams const
             // 4. Let bodyInfo be response’s body info.
             auto body_info = response->body_info();
 
+            // INTEROP: The sizes of a body are protected as the body itself is, by CORS and not by Timing-Allow-Origin:
+            //          that header does not reveal them for a response the page may not read, and its absence does not
+            //          hide them for one that CORS lets the page read.
+            auto may_read_body = response->type() == Infrastructure::Response::Type::CORS;
+            if (!may_read_body && (!response->timing_allow_passed() || response->type() == Infrastructure::Response::Type::Opaque))
+                body_info = Infrastructure::Response::BodyInfo {};
+
             // 5. If response’s timing allow passed flag is not set, then set timingInfo to the result of creating an
             //    opaque timing info for timingInfo, set bodyInfo to a new response body info, and set cacheState to
             //    the empty string.
             // NOTE: This covers the case of response being a network error.
             if (!response->timing_allow_passed()) {
                 timing_info = Infrastructure::create_opaque_timing_info(timing_info);
-                body_info = Infrastructure::Response::BodyInfo {};
+                body_info.exposes_transfer_size = false;
                 cache_state = {};
             }
 
@@ -1856,7 +1863,7 @@ static Optional<ServiceWorker::ServiceWorkerFetchResponse::PreloadTiming> naviga
     auto body_info = response.body_info();
     if (!response.timing_allow_passed()) {
         timing_info = Infrastructure::create_opaque_timing_info(timing_info);
-        body_info = Infrastructure::Response::BodyInfo {};
+        body_info = Infrastructure::Response::BodyInfo { .exposes_transfer_size = false };
         cache_state = {};
     }
 
@@ -2868,7 +2875,7 @@ static GC::Ref<PendingResponse> continue_http_network_or_cache_fetch(JS::Object&
 
     auto returned_pending_response = PendingResponse::create(fetch_params);
 
-    pending_forward_response->when_loaded(GC::create_function<void(NonnullRefPtr<Infrastructure::Response>)>(GC::Heap::the(), GC::captures(realm, NonnullRefPtr { fetch_params }, response, stored_response, http_request, http_fetch_params, returned_pending_response, is_authentication_fetch, is_new_connection_fetch, include_credentials, !response, http_cache), [](auto& realm, NonnullRefPtr<Infrastructure::FetchParams const>& fetch_params, RefPtr<Infrastructure::Response>& response, RefPtr<Infrastructure::Response>& stored_response, NonnullRefPtr<Infrastructure::Request>& http_request, NonnullRefPtr<Infrastructure::FetchParams const>& http_fetch_params, GC::Ref<PendingResponse>& returned_pending_response, IsAuthenticationFetch& is_authentication_fetch, IsNewConnectionFetch& is_new_connection_fetch, HTTP::Cookie::IncludeCredentials& include_credentials, bool& response_was_null, RefPtr<HTTP::MemoryCache>& http_cache, NonnullRefPtr<Infrastructure::Response> resolved_forward_response) {
+    pending_forward_response->when_loaded(GC::create_function<void(NonnullRefPtr<Infrastructure::Response>)>(GC::Heap::the(), GC::captures(realm, NonnullRefPtr { fetch_params }, response, stored_response, http_request, http_fetch_params, returned_pending_response, is_authentication_fetch, is_new_connection_fetch, include_credentials, !response), [](auto& realm, NonnullRefPtr<Infrastructure::FetchParams const>& fetch_params, RefPtr<Infrastructure::Response>& response, RefPtr<Infrastructure::Response>& stored_response, NonnullRefPtr<Infrastructure::Request>& http_request, NonnullRefPtr<Infrastructure::FetchParams const>& http_fetch_params, GC::Ref<PendingResponse>& returned_pending_response, IsAuthenticationFetch& is_authentication_fetch, IsNewConnectionFetch& is_new_connection_fetch, HTTP::Cookie::IncludeCredentials& include_credentials, bool& response_was_null, NonnullRefPtr<Infrastructure::Response> resolved_forward_response) {
         dbgln_if(WEB_FETCH_DEBUG, "Fetch: Running 'HTTP-network-or-cache fetch' pending_forward_response load callback");
         if (response_was_null) {
             auto forward_response = resolved_forward_response;
@@ -2880,8 +2887,10 @@ static GC::Ref<PendingResponse> continue_http_network_or_cache_fetch(JS::Object&
             //    invalidate appropriate stored responses in httpCache, as per the "Invalidation" chapter of HTTP
             //    Caching, and set storedResponse to null.
             if (method_is_unsafe && forward_response->status() >= 200 && forward_response->status() <= 399) {
-                if (http_cache)
-                    http_cache->invalidate(http_request->current_url());
+                for (auto credentials : { HTTP::Cookie::IncludeCredentials::No, HTTP::Cookie::IncludeCredentials::Yes }) {
+                    if (auto cache = determine_the_http_cache_partition(*http_request, credentials))
+                        cache->invalidate(http_request->current_url());
+                }
                 stored_response = nullptr;
             }
 
@@ -3199,7 +3208,7 @@ GC::Ref<PendingResponse> http_network_or_cache_fetch(JS::Realm& realm, Infrastru
             WebDriver::BiDi::apply_network_extra_headers(*http_fetch_params);
 
         // 23. Set httpCache to the result of determining the HTTP cache partition, given httpRequest.
-        http_cache = determine_the_http_cache_partition(*http_request);
+        http_cache = determine_the_http_cache_partition(*http_request, include_credentials);
 
         // 24. If httpCache is null, then set httpRequest’s cache mode to "no-store".
         if (!http_cache)

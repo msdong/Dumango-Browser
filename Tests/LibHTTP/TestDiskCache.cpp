@@ -53,9 +53,9 @@ static NonnullRefPtr<HTTP::HeaderList> create_cacheable_response_headers()
     });
 }
 
-static Utf16String partition_for(HTTP::NetworkIsolationKey const& key)
+static Utf16String partition_for(HTTP::NetworkIsolationKey const& key, HTTP::Cookie::IncludeCredentials include_credentials = HTTP::Cookie::IncludeCredentials::Yes)
 {
-    return key.disk_cache_partition().release_value();
+    return key.disk_cache_partition(include_credentials).release_value();
 }
 
 static Utf16String test_partition()
@@ -396,13 +396,18 @@ TEST_CASE(cache_partitions_do_not_share_entries)
         .frame_site = "https://example.com"_utf16,
         .is_cross_site_main_frame_navigation = true,
     });
+    auto without_credentials = partition_for({
+                                                 .top_level_site = "https://example.com"_utf16,
+                                                 .frame_site = "https://example.com"_utf16,
+                                             },
+        HTTP::Cookie::IncludeCredentials::No);
 
     auto& writer = create_cache_entry(disk_cache, request, url, *request_headers, partition);
     TRY_OR_FAIL(writer.write_status_and_reason(200, "OK"_string, *request_headers, *response_headers));
     TRY_OR_FAIL(writer.write_data("console.log('hello');"sv.bytes()));
     TRY_OR_FAIL(writer.flush(request_headers));
 
-    for (auto const& other_partition : { other_top_level_site, other_frame_site, subframe_document, cross_site_main_frame_navigation }) {
+    for (auto const& other_partition : { other_top_level_site, other_frame_site, subframe_document, cross_site_main_frame_navigation, without_credentials }) {
         disk_cache.open_entry(request, other_partition, url, "GET"sv, *request_headers, HTTP::CacheMode::Default, HTTP::DiskCache::OpenMode::Read)
             .visit(
                 [&](Optional<HTTP::CacheEntryReader&> reader) {

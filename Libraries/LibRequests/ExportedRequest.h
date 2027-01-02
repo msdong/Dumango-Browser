@@ -11,6 +11,7 @@
 #include <AK/String.h>
 #include <AK/Time.h>
 #include <AK/Vector.h>
+#include <LibHTTP/Cookie/IncludeCredentials.h>
 #include <LibHTTP/Header.h>
 #include <LibHTTP/NetworkIsolationKey.h>
 #include <LibIPC/File.h>
@@ -27,6 +28,7 @@ struct ExportedRequest {
     ByteString method;
     Vector<HTTP::Header> request_headers;
     UnixDateTime request_start_time;
+    HTTP::Cookie::IncludeCredentials include_credentials { HTTP::Cookie::IncludeCredentials::No };
 
     Optional<u32> status_code;
     Optional<String> reason_phrase;

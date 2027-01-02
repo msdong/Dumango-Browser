@@ -274,7 +274,7 @@ TEST_CASE(profile_caches_are_isolated)
         .top_level_site = "https://profile-isolation.example"_utf16,
         .frame_site = "https://profile-isolation.example"_utf16,
     }
-                         .disk_cache_partition()
+                         .disk_cache_partition(HTTP::Cookie::IncludeCredentials::Yes)
                          .release_value();
 
     TestCacheRequest request;

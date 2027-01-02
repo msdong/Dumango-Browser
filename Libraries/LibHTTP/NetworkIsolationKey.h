@@ -8,6 +8,7 @@
 
 #include <AK/Optional.h>
 #include <AK/Utf16String.h>
+#include <LibHTTP/Cookie/IncludeCredentials.h>
 #include <LibIPC/Forward.h>
 
 namespace HTTP {
@@ -35,7 +36,9 @@ struct NetworkIsolationKey {
     bool has_cross_site_ancestor { false };
 
     // The partition of the disk cache the request uses, or nothing if the request must not use the disk cache.
-    Optional<Utf16String> disk_cache_partition() const;
+    // A response to a request with credentials may hold what only the user may see, so a request without credentials
+    // must not get it: a cross-origin isolated document relies on that for the resources it loads without them.
+    Optional<Utf16String> disk_cache_partition(Cookie::IncludeCredentials) const;
 
     bool operator==(NetworkIsolationKey const&) const = default;
 };

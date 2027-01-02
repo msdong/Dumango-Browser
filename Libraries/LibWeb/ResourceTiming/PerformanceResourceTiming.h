@@ -25,6 +25,7 @@ struct ResponseBodyInfoABI {
     u64 encoded_size;
     u64 decoded_size;
     FlatPtr content_type;
+    bool exposes_transfer_size;
 };
 
 ResponseBodyInfoABI response_body_info_to_abi(Fetch::Infrastructure::Response::BodyInfo const&);

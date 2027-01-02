@@ -18,6 +18,7 @@ ErrorOr<void> encode(Encoder& encoder, Requests::ExportedRequest const& request)
     TRY(encoder.encode(request.method));
     TRY(encoder.encode(request.request_headers));
     TRY(encoder.encode(request.request_start_time));
+    TRY(encoder.encode(request.include_credentials));
     TRY(encoder.encode(request.status_code));
     TRY(encoder.encode(request.reason_phrase));
     TRY(encoder.encode(request.response_headers));
@@ -36,6 +37,7 @@ ErrorOr<Requests::ExportedRequest> decode(Decoder& decoder)
     request.method = TRY(decoder.decode<ByteString>());
     request.request_headers = TRY(decoder.decode<Vector<HTTP::Header>>());
     request.request_start_time = TRY(decoder.decode<UnixDateTime>());
+    request.include_credentials = TRY(decoder.decode<HTTP::Cookie::IncludeCredentials>());
     request.status_code = TRY(decoder.decode<Optional<u32>>());
     request.reason_phrase = TRY(decoder.decode<Optional<String>>());
     request.response_headers = TRY(decoder.decode<Vector<HTTP::Header>>());

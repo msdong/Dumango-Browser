@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<body></body>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const echo = (name, type, body, headers = {}) =>
+            server.createEcho("GET", `/files-of-other-sites-${name}`, {
+                status: 200,
+                headers: { "Content-Type": type, ...headers },
+                body,
+            });
+        const cors = { "Access-Control-Allow-Origin": "*" };
+        const timing = { "Timing-Allow-Origin": "*" };
+        const load = (name, attributes) =>
+            new Promise((resolve, reject) => {
+                const element = Object.assign(document.createElement(name), attributes);
+                element.onload = resolve;
+                element.onerror = () => reject(new Error(`${attributes.src ?? attributes.href} did not load`));
+                document.body.append(element);
+            });
+        const entriesFor = async url => {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            return performance.getEntriesByName(url);
+        };
+
+        // What a style sheet of another site loads says what is in that sheet, which the page may not read.
+        for (const [name, headers, attributes] of [
+            ["unreadable", {}, {}],
+            ["readable", cors, { crossOrigin: "anonymous" }],
+        ]) {
+            const nested = await echo(`${name}-nested.css`, "text/css", "a { color: red }");
+            const sheet = await echo(`${name}.css`, "text/css", `@import "${nested}";`, headers);
+            await load("link", { rel: "stylesheet", href: sheet, ...attributes });
+            println(`import of a ${name} style sheet: ${(await entriesFor(nested)).length} entries`);
+        }
+
+        // The sizes of a file are as protected as the file itself.
+        for (const [name, headers, attributes] of [
+            ["unreadable", {}, {}],
+            ["unreadable with timing", timing, {}],
+            ["readable", cors, { crossOrigin: "anonymous" }],
+            ["readable with timing", { ...cors, ...timing }, { crossOrigin: "anonymous" }],
+        ]) {
+            const script = await echo(`${name.replaceAll(" ", "-")}.js`, "text/javascript", "globalThis.loaded = true;", headers);
+            await load("script", { src: script, ...attributes });
+            const [entry] = await entriesFor(script);
+            println(
+                `${name} script: decoded size ${entry.decodedBodySize}, has an encoded size ${entry.encodedBodySize > 0}, transfer size ${entry.transferSize}`
+            );
+        }
+    });
+</script>

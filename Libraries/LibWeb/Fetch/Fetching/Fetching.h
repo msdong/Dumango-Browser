@@ -98,7 +98,7 @@ WEB_API bool http_memory_cache_enabled();
 WEB_API void clear_http_memory_cache();
 bool http_memory_cache_can_hold_body_in_memory(size_t);
 void evict_http_memory_cache_entries_over_limits();
-WEB_API Optional<Utf16String> http_cache_partition(Infrastructure::Request const&);
+WEB_API Optional<Utf16String> http_cache_partition(Infrastructure::Request const&, HTTP::Cookie::IncludeCredentials);
 WEB_API void set_disk_cache_enabled_for_navigations_for_testing(bool enabled);
 WEB_API bool disk_cache_enabled_for_navigations_for_testing();
 

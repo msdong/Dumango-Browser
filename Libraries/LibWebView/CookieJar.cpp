@@ -556,7 +556,8 @@ void CookieJar::set_cookie(URL::URL const& url, HTTP::Cookie::ParsedCookie const
             return;
 
         // 3. The cookie-attribute-list contains an attribute with an attribute-name of "Path", and the cookie's path is /.
-        if (parsed_cookie.path.has_value() && parsed_cookie.path != "/"sv)
+        // NB: A default path of / doesn't do. Another response of the host could set the cookie for its own path then.
+        if (parsed_cookie.path != "/"sv)
             return;
     }
 

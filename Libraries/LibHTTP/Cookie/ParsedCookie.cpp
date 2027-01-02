@@ -16,11 +16,11 @@
 
 namespace HTTP::Cookie {
 
-static ErrorOr<void> parse_attributes(URL::URL const&, ParsedCookie& parsed_cookie, StringView unparsed_attributes);
-static ErrorOr<void> process_attribute(URL::URL const&, ParsedCookie& parsed_cookie, StringView attribute_name, StringView attribute_value);
+static ErrorOr<void> parse_attributes(ParsedCookie& parsed_cookie, StringView unparsed_attributes);
+static ErrorOr<void> process_attribute(ParsedCookie& parsed_cookie, StringView attribute_name, StringView attribute_value);
 static void on_expires_attribute(ParsedCookie& parsed_cookie, StringView attribute_value);
 static ErrorOr<void> on_domain_attribute(ParsedCookie& parsed_cookie, StringView attribute_value);
-static void on_path_attribute(URL::URL const&, ParsedCookie& parsed_cookie, StringView attribute_value);
+static void on_path_attribute(ParsedCookie& parsed_cookie, StringView attribute_value);
 static void on_secure_attribute(ParsedCookie& parsed_cookie);
 static void on_http_only_attribute(ParsedCookie& parsed_cookie);
 static void on_same_site_attribute(ParsedCookie& parsed_cookie, StringView attribute_value);
@@ -40,7 +40,7 @@ bool cookie_contains_invalid_control_character(StringView cookie_string)
 }
 
 // https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-22#section-5.6-6
-Optional<ParsedCookie> parse_cookie(URL::URL const& url, StringView cookie_string)
+Optional<ParsedCookie> parse_cookie(StringView cookie_string)
 {
     // 1. If the set-cookie-string contains a %x00-08 / %x0A-1F / %x7F character (CTL characters excluding HTAB):
     //    Abort this algorithm and ignore the set-cookie-string entirely.
@@ -99,7 +99,7 @@ Optional<ParsedCookie> parse_cookie(URL::URL const& url, StringView cookie_strin
         return {};
     ParsedCookie parsed_cookie { cookie_name.release_value(), cookie_value.release_value() };
 
-    if (parse_attributes(url, parsed_cookie, unparsed_attributes).is_error())
+    if (parse_attributes(parsed_cookie, unparsed_attributes).is_error())
         return {};
 
     return parsed_cookie;
@@ -178,7 +178,7 @@ ErrorOr<ParsedCookie> parse_cookie(Cookie const& cookie)
 }
 
 // https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-22#section-5.6-8
-ErrorOr<void> parse_attributes(URL::URL const& url, ParsedCookie& parsed_cookie, StringView unparsed_attributes)
+ErrorOr<void> parse_attributes(ParsedCookie& parsed_cookie, StringView unparsed_attributes)
 {
     // 1. If the unparsed-attributes string is empty, skip the rest of these steps.
     if (unparsed_attributes.is_empty())
@@ -230,17 +230,17 @@ ErrorOr<void> parse_attributes(URL::URL const& url, ParsedCookie& parsed_cookie,
     // 6. If the attribute-value is longer than 1024 octets, ignore the cookie-av string and return to Step 1 of this
     //    algorithm.
     if (attribute_value.length() > 1024)
-        return parse_attributes(url, parsed_cookie, unparsed_attributes);
+        return parse_attributes(parsed_cookie, unparsed_attributes);
 
     // 7. Process the attribute-name and attribute-value according to the requirements in the following subsections.
     //    (Notice that attributes with unrecognized attribute-names are ignored.)
-    TRY(process_attribute(url, parsed_cookie, attribute_name, attribute_value));
+    TRY(process_attribute(parsed_cookie, attribute_name, attribute_value));
 
     // 8. Return to Step 1 of this algorithm.
-    return parse_attributes(url, parsed_cookie, unparsed_attributes);
+    return parse_attributes(parsed_cookie, unparsed_attributes);
 }
 
-ErrorOr<void> process_attribute(URL::URL const& url, ParsedCookie& parsed_cookie, StringView attribute_name, StringView attribute_value)
+ErrorOr<void> process_attribute(ParsedCookie& parsed_cookie, StringView attribute_name, StringView attribute_value)
 {
     if (attribute_name.equals_ignoring_ascii_case("Expires"sv))
         on_expires_attribute(parsed_cookie, attribute_value);
@@ -249,7 +249,7 @@ ErrorOr<void> process_attribute(URL::URL const& url, ParsedCookie& parsed_cookie
     else if (attribute_name.equals_ignoring_ascii_case("Domain"sv))
         TRY(on_domain_attribute(parsed_cookie, attribute_value));
     else if (attribute_name.equals_ignoring_ascii_case("Path"sv))
-        on_path_attribute(url, parsed_cookie, attribute_value);
+        on_path_attribute(parsed_cookie, attribute_value);
     else if (attribute_name.equals_ignoring_ascii_case("Secure"sv))
         on_secure_attribute(parsed_cookie);
     else if (attribute_name.equals_ignoring_ascii_case("HttpOnly"sv))
@@ -362,26 +362,23 @@ ErrorOr<void> on_domain_attribute(ParsedCookie& parsed_cookie, StringView attrib
 }
 
 // https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-22#section-5.6.4
-void on_path_attribute(URL::URL const& url, ParsedCookie& parsed_cookie, StringView attribute_value)
+void on_path_attribute(ParsedCookie& parsed_cookie, StringView attribute_value)
 {
-    String cookie_path;
-
     // 1. If the attribute-value is empty or if the first character of the attribute-value is not %x2F ("/"):
-    if (attribute_value.is_empty() || attribute_value[0] != '/') {
-        // 1. Let cookie-path be the default-path.
-        cookie_path = default_path(url);
-    }
-    // Otherwise:
-    else {
-        // 1. Let cookie-path be the attribute-value.
-        // NB: A path that is not UTF-8 falls back to the default-path rather than being trusted to be.
-        auto path = String::from_utf8(attribute_value);
-        cookie_path = path.is_error() ? default_path(url) : path.release_value();
-    }
+    //     1. Let cookie-path be the default-path.
+    // INTEROP: The attribute counts as not given then, which means the default-path as well. A __Host- cookie has to
+    //          name / itself, so that the default-path doesn't do for it, as in other browsers.
+    // NB: The same goes for a path that is not UTF-8, which is not trusted to be.
+    parsed_cookie.path = {};
+    if (!attribute_value.starts_with('/'))
+        return;
 
+    // Otherwise:
+    //     1. Let cookie-path be the attribute-value.
     // 2. Append an attribute to the cookie-attribute-list with an attribute-name of Path and an attribute-value of
     //    cookie-path.
-    parsed_cookie.path = move(cookie_path);
+    if (auto path = String::from_utf8(attribute_value); !path.is_error())
+        parsed_cookie.path = path.release_value();
 }
 
 // https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-22#section-5.6.5

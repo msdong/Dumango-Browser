@@ -333,16 +333,13 @@ void StyleSheetImport::fetch()
                 Parser::ParsingParams { *document }, decoded_or_error.release_value(),
                 [strong_this, parent_style_sheet, document = GC::make_root(document), url = move(url), is_cors_same_origin = response->is_cors_same_origin(), referrer_policy = ReferrerPolicy::parse_a_referrer_policy_from_a_referrer_policy_header(*response->unsafe_response()->record()), finish_loading = move(finish_loading)](Parser::RustStyleSheetParse parsed) mutable {
                     ScopeGuard guard = move(finish_loading);
-                    // NB: The sheet records its referrer policy, its parent and its requested URL as it is created, before its
-                    //     own imports start to load, which read them.
-                    auto imported_style_sheet = StyleSheetState::create(parsed.native_rules(), document.ptr(), strong_this->m_media_list.retain(), move(url), referrer_policy, strong_this.ptr());
-
+                    // NB: The sheet records its referrer policy, its parent, its requested URL and its origin-clean flag as it
+                    //     is created, before its own imports start to load, which read them.
                     // 5. Set importedStylesheet’s origin-clean flag to parentStylesheet’s origin-clean flag.
-                    imported_style_sheet->set_origin_clean(parent_style_sheet->is_origin_clean());
-
                     // 6. If response is not CORS-same-origin, unset importedStylesheet’s origin-clean flag.
-                    if (!is_cors_same_origin)
-                        imported_style_sheet->set_origin_clean(false);
+                    auto origin_clean = parent_style_sheet->is_origin_clean() && is_cors_same_origin;
+
+                    auto imported_style_sheet = StyleSheetState::create(parsed.native_rules(), document.ptr(), strong_this->m_media_list.retain(), move(url), referrer_policy, strong_this.ptr(), origin_clean);
 
                     // 7. Set rule’s styleSheet to importedStylesheet.
                     strong_this->set_style_sheet(imported_style_sheet);

@@ -575,7 +575,7 @@ ByteString run_adopted_cross_site_download(TestHttpServer& server, StringView de
 
     auto& cookie_jar = *WebView::Application::default_session().cookie_jar;
     for (auto cookie_string : { "strict=1; SameSite=Strict"sv, "lax=1; SameSite=Lax"sv }) {
-        auto cookie = HTTP::Cookie::parse_cookie(*url, cookie_string);
+        auto cookie = HTTP::Cookie::parse_cookie(cookie_string);
         VERIFY(cookie.has_value());
         cookie_jar.set_cookie(*url, *cookie, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
     }

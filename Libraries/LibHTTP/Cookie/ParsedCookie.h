@@ -27,7 +27,7 @@ struct ParsedCookie {
     bool http_only_attribute_present { false };
 };
 
-Optional<ParsedCookie> parse_cookie(URL::URL const&, StringView cookie_string);
+Optional<ParsedCookie> parse_cookie(StringView cookie_string);
 void on_max_age_attribute(ParsedCookie&, StringView attribute_value);
 ErrorOr<ParsedCookie> parse_cookie(Cookie const&);
 bool cookie_contains_invalid_control_character(StringView);

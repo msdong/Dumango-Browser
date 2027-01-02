@@ -51,6 +51,7 @@ pub(crate) struct ResponseBodyInfo {
     pub(crate) encoded_size: u64,
     pub(crate) decoded_size: u64,
     pub(crate) content_type: Utf16String,
+    pub(crate) exposes_transfer_size: bool,
 }
 
 #[repr(C)]
@@ -58,6 +59,7 @@ pub(crate) struct ResponseBodyInfoAbi {
     encoded_size: u64,
     decoded_size: u64,
     content_type: usize,
+    exposes_transfer_size: bool,
 }
 
 impl ResponseBodyInfoAbi {
@@ -70,6 +72,7 @@ impl ResponseBodyInfoAbi {
             decoded_size: self.decoded_size,
             // SAFETY: The caller hands over the string.
             content_type: unsafe { Utf16String::from_raw_owned(self.content_type) },
+            exposes_transfer_size: self.exposes_transfer_size,
         }
     }
 }
@@ -385,6 +388,11 @@ impl PerformanceResourceTiming {
 
     // https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-transfersize
     pub(crate) fn transfer_size(&self, _: &mut CallContext) -> WebIdlResult<u64> {
+        // INTEROP: Other browsers return 0 when the timing allow check failed.
+        if !self.response_body_info.exposes_transfer_size {
+            return Ok(0);
+        }
+
         if let Some(cache_mode) = self.cache_mode {
             // 1. If this's cache mode is "local", then return 0.
             if cache_mode == CacheState::Local {

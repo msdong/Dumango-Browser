@@ -22,6 +22,7 @@ ResponseBodyInfoABI response_body_info_to_abi(Fetch::Infrastructure::Response::B
         .encoded_size = body_info.encoded_size,
         .decoded_size = body_info.decoded_size,
         .content_type = Utf16String { body_info.content_type }.into_raw(),
+        .exposes_transfer_size = body_info.exposes_transfer_size,
     };
 }
 

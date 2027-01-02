@@ -58,6 +58,10 @@ public:
         // https://fetch.spec.whatwg.org/#response-body-info-content-type
         Utf16String content_type {};
 
+        // INTEROP: Whether Resource Timing may expose the transfer size. Other browsers return 0 for it when the timing
+        //          allow check failed, where the specification would return the size of the headers it assumes.
+        bool exposes_transfer_size { true };
+
         bool operator==(BodyInfo const&) const = default;
     };
 

@@ -1517,7 +1517,7 @@ bool Internals::compiled_script_cache_contains(Utf16String const& url)
         return false;
 
     auto key = Fetch::Infrastructure::determine_the_network_partition_key(window().associated_document().relevant_settings_object());
-    auto partition = key.has_value() ? key->disk_cache_partition() : OptionalNone {};
+    auto partition = key.has_value() ? key->disk_cache_partition(HTTP::Cookie::IncludeCredentials::Yes) : OptionalNone {};
     if (!partition.has_value())
         return false;
 

@@ -89,10 +89,10 @@ TEST_CASE(same_site_cookie_storage_and_retrieval)
 
     auto url = parse_url("https://example.com/"sv);
     auto jar = WebView::CookieJar::create();
-    auto strict_cookie = parse_cookie(url, "strict=1; SameSite=Strict; HttpOnly"sv).release_value();
-    auto lax_cookie = parse_cookie(url, "lax=1; SameSite=Lax"sv).release_value();
-    auto default_cookie = parse_cookie(url, "default=1"sv).release_value();
-    auto none_cookie = parse_cookie(url, "none=1; SameSite=None; Secure"sv).release_value();
+    auto strict_cookie = parse_cookie("strict=1; SameSite=Strict; HttpOnly"sv).release_value();
+    auto lax_cookie = parse_cookie("lax=1; SameSite=Lax"sv).release_value();
+    auto default_cookie = parse_cookie("default=1"sv).release_value();
+    auto none_cookie = parse_cookie("none=1; SameSite=None; Secure"sv).release_value();
 
     SameSiteContext cross_site_fetch { .status = SameSiteStatus::CrossSite, .is_safe_method = true };
     SameSiteContext cross_site_post { .status = SameSiteStatus::CrossSite, .is_top_level_navigation = true };
@@ -119,6 +119,23 @@ TEST_CASE(same_site_cookie_storage_and_retrieval)
     EXPECT(!navigation_cookies.contains("strict=1"sv));
     EXPECT_EQ(jar->get_cookie(url, Source::NonHttp, {}, cross_site_get), "none=1"_string);
     EXPECT(jar->get_cookie(url, Source::Http, {}, same_site_fetch).contains("strict=1"sv));
+}
+
+TEST_CASE(host_cookie_prefix_requires_a_path_attribute)
+{
+    // The default path of these URLs is / and /account. Neither stands in for an attribute that says so.
+    for (auto url_string : { "https://example.com/"sv, "https://example.com/account/login"sv }) {
+        auto url = parse_url(url_string);
+        auto stores = [&](StringView cookie) {
+            return stores_cookie(url, HTTP::Cookie::parse_cookie(cookie).release_value(), HTTP::Cookie::Source::Http);
+        };
+        EXPECT(stores("__Host-session=1; Secure; Path=/"sv));
+        EXPECT(!stores("__Host-session=1; Secure"sv));
+        EXPECT(!stores("__Host-session=1; Secure; Path"sv));
+        EXPECT(!stores("__Host-session=1; Secure; Path="sv));
+        EXPECT(!stores("__Host-session=1; Secure; Path=/; Path=account"sv));
+        EXPECT(stores("session=1; Secure; Path="sv));
+    }
 }
 
 TEST_CASE(http_cookie_prefixes_require_secure_http_provenance)

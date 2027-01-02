@@ -10,13 +10,13 @@
 
 namespace HTTP {
 
-Optional<Utf16String> NetworkIsolationKey::disk_cache_partition() const
+Optional<Utf16String> NetworkIsolationKey::disk_cache_partition(Cookie::IncludeCredentials include_credentials) const
 {
     if (!frame_site.has_value())
         return {};
 
     // NB: A serialized site never contains a space, so the parts cannot run into each other.
-    return Utf16String::formatted("{} {} {}{}{}", top_level_site, *frame_site, is_subframe_document ? "s"sv : ""sv, is_cross_site_main_frame_navigation ? "cn"sv : ""sv, has_cross_site_ancestor ? "x"sv : ""sv);
+    return Utf16String::formatted("{} {} {}{}{}{}", top_level_site, *frame_site, is_subframe_document ? "s"sv : ""sv, is_cross_site_main_frame_navigation ? "cn"sv : ""sv, has_cross_site_ancestor ? "x"sv : ""sv, include_credentials == Cookie::IncludeCredentials::No ? "a"sv : ""sv);
 }
 
 }

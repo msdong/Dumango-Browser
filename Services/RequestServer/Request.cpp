@@ -536,7 +536,7 @@ Request::Request(
     , m_type(type)
     , m_network_isolation_key(move(network_isolation_key))
     , m_disk_cache(m_network_isolation_key.has_value() && m_network_isolation_key->frame_site.has_value() ? disk_cache : OptionalNone {})
-    , m_disk_cache_partition(m_network_isolation_key.has_value() ? m_network_isolation_key->disk_cache_partition() : OptionalNone {})
+    , m_disk_cache_partition(m_network_isolation_key.has_value() ? m_network_isolation_key->disk_cache_partition(include_credentials) : OptionalNone {})
     , m_cache_mode(cache_mode)
     , m_client(&client)
     , m_curl_multi_handle(curl_multi)
@@ -600,7 +600,7 @@ NonnullOwnPtr<Request> Request::import(
     Requests::ExportedRequest exported,
     Optional<Requests::RequestTransferLeaseKey> transfer_lease)
 {
-    auto request = adopt_own(*new Request { request_id, RequestType::Imported, disk_cache, move(exported.network_isolation_key), HTTP::CacheMode::Default, client, nullptr, resolver, move(exported.url), move(exported.method), HTTP::HeaderList::create(move(exported.request_headers)), ByteBuffer {}, HTTP::Cookie::IncludeCredentials::No, {}, move(transfer_lease) });
+    auto request = adopt_own(*new Request { request_id, RequestType::Imported, disk_cache, move(exported.network_isolation_key), HTTP::CacheMode::Default, client, nullptr, resolver, move(exported.url), move(exported.method), HTTP::HeaderList::create(move(exported.request_headers)), ByteBuffer {}, exported.include_credentials, {}, move(transfer_lease) });
     request->m_request_start_time = exported.request_start_time;
     request->m_status_code = exported.status_code;
     request->m_reason_phrase = move(exported.reason_phrase);
@@ -704,7 +704,7 @@ bool Request::defer_until_response_cookies_and_hsts_policy_are_stored(Function<v
             auto cookie_string = String::from_utf8(value.view());
             if (cookie_string.is_error())
                 continue;
-            if (auto cookie = HTTP::Cookie::parse_cookie(m_url, cookie_string.value()); cookie.has_value())
+            if (auto cookie = HTTP::Cookie::parse_cookie(cookie_string.value()); cookie.has_value())
                 cookies.append(cookie.release_value());
         }
     }
@@ -2107,6 +2107,7 @@ ErrorOr<Requests::ExportedRequest> Request::export_response()
         .method = m_method,
         .request_headers = m_request_headers->headers(),
         .request_start_time = m_request_start_time,
+        .include_credentials = m_include_credentials,
         .status_code = m_status_code,
         .reason_phrase = m_reason_phrase,
         .response_headers = m_response_headers->headers(),
@@ -2557,8 +2558,10 @@ void Request::transfer_headers_to_client_if_needed()
     // https://httpwg.org/specs/rfc9111.html#invalidation
     // A cache MUST invalidate the target URI (Section 7.1 of [HTTP]) when it receives a non-error status code in
     // response to an unsafe request method (including methods whose safety is unknown).
-    if (m_disk_cache.has_value() && m_disk_cache_partition.has_value() && !m_method.is_one_of("GET"sv, "HEAD"sv, "OPTIONS"sv, "TRACE"sv) && *m_status_code >= 200 && *m_status_code < 400)
-        m_disk_cache->invalidate(*m_disk_cache_partition, m_url);
+    if (m_disk_cache.has_value() && m_disk_cache_partition.has_value() && !m_method.is_one_of("GET"sv, "HEAD"sv, "OPTIONS"sv, "TRACE"sv) && *m_status_code >= 200 && *m_status_code < 400) {
+        for (auto include_credentials : { HTTP::Cookie::IncludeCredentials::No, HTTP::Cookie::IncludeCredentials::Yes })
+            m_disk_cache->invalidate(*m_network_isolation_key->disk_cache_partition(include_credentials), m_url);
+    }
 
     // Cached responses could outlive a certificate exception and be served without the server presenting a certificate.
     if (m_cache_entry_writer.has_value() && may_rely_on_certificate_exception()) {

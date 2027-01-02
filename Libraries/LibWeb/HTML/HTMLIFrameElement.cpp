@@ -301,6 +301,8 @@ void run_iframe_load_event_steps(HTMLIFrameElement& element)
         //    start time and whose response end time is the current high resolution time given global.
         auto fallback_timing_info = Fetch::Infrastructure::FetchTimingInfo::create();
         fallback_timing_info->set_start_time(element.pending_resource_start_time().value());
+        // NB: This is what fetchStart reports, which is the start time for a fetch whose redirects are not exposed.
+        fallback_timing_info->set_post_redirect_start_time(element.pending_resource_start_time().value());
         // AD-HOC: Use a shared time for the end time too. See the note where the pending start time is set.
         fallback_timing_info->set_end_time(HighResolutionTime::coarsened_shared_current_time(relevant_settings_object(element).cross_origin_isolated_capability()));
 
@@ -313,7 +315,7 @@ void run_iframe_load_event_steps(HTMLIFrameElement& element)
             "iframe"_utf16_fly_string,
             global,
             Optional<Fetch::Infrastructure::Response::CacheState> {},
-            Fetch::Infrastructure::Response::BodyInfo {},
+            Fetch::Infrastructure::Response::BodyInfo { .exposes_transfer_size = false },
             0);
 
         // 5. Set element's pending resource-timing start time to null.
