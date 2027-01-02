@@ -11,6 +11,12 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - A website that asks for the location while it, or another website, is already watching it gets the known position at
   once. Before, it got no answer and reported after its own time limit that the location could not be found.
 - Linux: when a website starts to watch the location, it no longer first gets the position of an earlier day.
+- Windows: the browser no longer stands still, in one test for 22 seconds, while Windows decides whether it may know the
+  location. The question now runs in a thread of its own.
+
+### Windows: no crash when the browser ends
+- The browser could crash at the very end of closing it when messages from it were still waiting. The next start then
+  said that it had ended unexpectedly.
 
 ### Location: a place of your own
 - Settings, permissions: under "Eigener Standort" you can set the exact place that websites with permission get, as

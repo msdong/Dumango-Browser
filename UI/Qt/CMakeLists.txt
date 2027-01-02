@@ -124,7 +124,10 @@ else()
 endif()
 
 if (TARGET Qt6::Positioning)
-    target_sources(ladybird_impl PRIVATE GeolocationProviderQt.cpp GeolocationProviderQt.h)
+    target_sources(ladybird_impl PRIVATE
+        GeolocationProviderQt.cpp GeolocationProviderQt.h
+        GeolocationSourceThread.cpp GeolocationSourceThread.h
+    )
     target_link_libraries(ladybird_impl PUBLIC Qt::Positioning)
     target_compile_definitions(ladybird_impl PUBLIC LADYBIRD_QT_HAVE_POSITIONING=1)
 endif()

@@ -7,9 +7,13 @@
 #include <AK/Vector.h>
 #include <LibTest/TestCase.h>
 #include <UI/Qt/GeolocationProviderQt.h>
+#include <UI/Qt/GeolocationSourceThread.h>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QGeoCoordinate>
+#include <QSemaphore>
+#include <QThread>
 
 using RestartsSource = Ladybird::GeolocationProviderQt::RestartsSource;
 
@@ -72,6 +76,34 @@ public:
     static inline bool fails_on_start { false };
 };
 
+// Waits for the system in startUpdates(), as Qt's Windows source does.
+class WaitingSource final : public QGeoPositionInfoSource {
+public:
+    WaitingSource()
+        : QGeoPositionInfoSource(nullptr)
+    {
+    }
+
+    virtual QGeoPositionInfo lastKnownPosition(bool) const override { return {}; }
+    virtual PositioningMethods supportedPositioningMethods() const override { return AllPositioningMethods; }
+    virtual int minimumUpdateInterval() const override { return 0; }
+    virtual Error error() const override { return NoError; }
+    virtual void stopUpdates() override { }
+    virtual void requestUpdate(int) override { }
+
+    virtual void startUpdates() override
+    {
+        is_in_own_thread = QThread::currentThread() != QCoreApplication::instance()->thread();
+        started.release();
+        decided.acquire();
+        emit errorOccurred(AccessError);
+    }
+
+    static inline QSemaphore started { 0 };
+    static inline QSemaphore decided { 0 };
+    static inline Atomic<bool> is_in_own_thread { false };
+};
+
 struct Answers {
     Vector<double> latitudes;
     Vector<Core::GeolocationError::Type> errors;
@@ -90,6 +122,14 @@ void process_events()
 {
     QCoreApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+void process_events_until(Function<bool()> condition)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!condition() && timer.elapsed() < 10'000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
 }
 
 NonnullOwnPtr<Ladybird::GeolocationProviderQt> make_provider(RestartsSource restarts_source = RestartsSource::No, bool answers_on_start = false)
@@ -219,4 +259,31 @@ TEST_CASE(a_watch_may_end_itself_when_it_is_answered)
     process_events();
     EXPECT_EQ(answers, 1u);
     EXPECT(!FakeSource::current);
+}
+
+TEST_CASE(a_system_that_takes_its_time_does_not_stop_the_browser)
+{
+    Ladybird::GeolocationProviderQt provider([] { return new Ladybird::GeolocationSourceThread([] { return new WaitingSource; }); }, RestartsSource::Yes);
+    Answers given_up;
+    Answers answers;
+
+    // The call returns while the system is still deciding.
+    auto request = MUST(provider.request_current_position(given_up.on_success(), given_up.on_error()));
+    EXPECT(WaitingSource::started.tryAcquire(1, 10'000));
+    EXPECT(WaitingSource::is_in_own_thread.load());
+    process_events();
+    EXPECT(given_up.errors.is_empty());
+
+    // The page gives up and asks again, and the late answer to its first request is not taken for the second one.
+    provider.cancel_current_position_request(request);
+    (void)provider.request_current_position(answers.on_success(), answers.on_error());
+    WaitingSource::decided.release();
+    EXPECT(WaitingSource::started.tryAcquire(1, 10'000));
+    process_events();
+    EXPECT(answers.errors.is_empty());
+
+    WaitingSource::decided.release();
+    process_events_until([&] { return !answers.errors.is_empty(); });
+    EXPECT_EQ(answers.errors, Vector { Core::GeolocationError::Type::PermissionDenied });
+    EXPECT(given_up.errors.is_empty());
 }

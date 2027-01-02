@@ -6,6 +6,7 @@
 
 #include <AK/Platform.h>
 #include <UI/Qt/GeolocationProviderQt.h>
+#include <UI/Qt/GeolocationSourceThread.h>
 
 #include <QGeoCoordinate>
 
@@ -17,17 +18,24 @@ static constexpr int REQUEST_TIMEOUT_MS = 120'000;
 // How long a watch rests after its source failed, so a source that keeps failing isn't restarted without a pause.
 static constexpr int RESTART_DELAY_MS = 2'000;
 
+static QGeoPositionInfoSource* create_default_source()
+{
+    return QGeoPositionInfoSource::createDefaultSource(nullptr);
+}
+
 ErrorOr<NonnullOwnPtr<GeolocationProviderQt>> GeolocationProviderQt::create()
 {
-    // NB: Qt's GeoClue source deletes its connection once GeoClue confirms a stop, even if it was started again
-    //     meanwhile. It then never answers, or crashes on the deleted connection. Qt's Windows source has no such trouble,
-    //     and its callbacks come from other threads, so it is kept.
 #if defined(AK_OS_WINDOWS)
-    auto restarts_source = RestartsSource::Yes;
+    // NB: This also loads Qt's list of sources before the sources' thread uses it.
+    if (QGeoPositionInfoSource::availableSources().isEmpty())
+        return Error::from_string_literal("Qt Positioning does not have an available geolocation source");
+    // NB: Qt's Windows source may be started again after a stop, and its callbacks come from other threads, so it is kept.
+    auto provider = make<GeolocationProviderQt>([] { return new GeolocationSourceThread(create_default_source); }, RestartsSource::Yes);
 #else
-    auto restarts_source = RestartsSource::No;
+    // NB: Qt's GeoClue source deletes its connection once GeoClue confirms a stop, even if it was started again
+    //     meanwhile. It then never answers, or crashes on the deleted connection.
+    auto provider = make<GeolocationProviderQt>(create_default_source, RestartsSource::No);
 #endif
-    auto provider = make<GeolocationProviderQt>([] { return QGeoPositionInfoSource::createDefaultSource(nullptr); }, restarts_source);
     if (!provider->ensure_source())
         return Error::from_string_literal("Qt Positioning does not have an available geolocation source");
     return provider;
