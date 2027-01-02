@@ -3,7 +3,7 @@
 All notable changes of Dumango compared to upstream Ladybird are listed here.
 Dumango is based on Ladybird at commit `d64468a0f67`.
 
-## Unreleased
+## 2026.49.18 – 2027-01-02
 
 ### Reloading a page with a service worker shows its current content
 - A page whose server forbids reusing a stored copy could still show the old one after a reload or a repeat visit when
