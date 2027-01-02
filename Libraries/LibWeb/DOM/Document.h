@@ -719,6 +719,7 @@ public:
     bool has_boxes_with_auto_content_visibility() const;
 
     PaintTiming::DocumentPaintTimingState& paint_timing_state() { return m_paint_timing_state; }
+    PaintTiming::DocumentPaintTimingState const& paint_timing_state() const { return m_paint_timing_state; }
 
     GC::Ref<NodeList> get_elements_by_name(Utf16View);
 

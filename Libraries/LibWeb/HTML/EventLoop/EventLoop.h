@@ -285,6 +285,7 @@ private:
     void update_the_rendering_after_style_and_layout(Vector<GC::Root<DOM::Document>> const& docs, double frame_timestamp, u64 update_serial, TakenLayout = TakenLayout::UpToDate, RenderingUpdateInFlight const* update_in_flight = nullptr);
     void update_whether_font_face_sets_are_pending_on_the_environment(Vector<GC::Root<DOM::Document>> const& docs, TakenLayout);
     void finish_rendering_update(double update_start_time);
+    void catch_up_on_held_back_rendering_update_after(AK::Duration);
     void resume_rendering_update_in_flight();
     void finish_ended_rendering_update_in_flight();
     bool finish_ended_rendering_update_as_its_layout_flew();
@@ -358,6 +359,7 @@ private:
 
     // https://html.spec.whatwg.org/multipage/webappapis.html#last-render-opportunity-time
     double m_last_render_opportunity_time { 0 };
+    double m_last_rendering_update_duration { 0 };
     // https://html.spec.whatwg.org/multipage/webappapis.html#last-idle-period-start-time
     double m_last_idle_period_start_time { 0 };
 
@@ -369,6 +371,7 @@ private:
     bool m_may_rest_between_tasks { false };
     bool m_next_turn_waits_for_rest { false };
     GC::Ptr<Platform::Timer> m_idle_period_timer;
+    GC::Ptr<Platform::Timer> m_held_back_rendering_update_timer;
     u64 m_task_generation_of_last_idle_callback { 0 };
     bool m_idle_callback_requested_outside_idle_period { false };
     bool m_may_have_idle_callbacks { false };

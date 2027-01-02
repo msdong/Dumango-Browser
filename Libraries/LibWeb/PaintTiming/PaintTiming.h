@@ -22,6 +22,8 @@ ImageRequestInfo image_request_info(Utf16String url, GC::Ptr<HTML::DecodedImageD
 // https://w3c.github.io/paint-timing/#mark-paint-timing
 void mark_paint_timing(DOM::Document&);
 
+bool has_reported_first_contentful_paint(DOM::Document const&);
+
 // https://w3c.github.io/paint-timing/#report-paint-timing
 void report_paint_timing(DOM::Document&, Utf16String const& paint_type, PaintTimingInfo const&);
 

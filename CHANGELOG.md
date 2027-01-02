@@ -29,6 +29,8 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   website's own cache are loaded as soon as the style sheet names them, without asking the network, and the first layout
   has them. The first content of Spiegel appears after 198 ms instead of 399 ms, that of the BBC after 216 ms instead of
   245 ms and that of heise after 251 ms instead of 276 ms.
+- A page whose content arrives right after an empty first picture is shown at once, instead of up to a quarter of a second
+  later. What has arrived is also shown if the connection then stalls; until now it stayed invisible until more data came.
 
 ## 2026.49.20 – 2027-01-02
 

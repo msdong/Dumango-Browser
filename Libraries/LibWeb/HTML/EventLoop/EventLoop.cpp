@@ -125,6 +125,7 @@ void EventLoop::visit_edges(Visitor& visitor)
     visitor.visit(m_rendering_task_function);
     visitor.visit(m_system_event_loop_timer);
     visitor.visit(m_idle_period_timer);
+    visitor.visit(m_held_back_rendering_update_timer);
     visitor.visit(m_navigables_with_frames_in_flight);
     visitor.visit(m_navigables_with_clock_lanes);
 }
@@ -840,6 +841,20 @@ void EventLoop::finish_rendering_update(double update_start_time)
         current.update_requests_while_rendering - previous.update_requests_while_rendering);
     m_rendering_scheduler_counters_at_last_update = current;
     m_last_rendering_update_end_time = update_end_time;
+    m_last_rendering_update_duration = update_end_time - update_start_time;
+}
+
+// What a held back update would have shown may be the last thing that changes for a long time, as where the connection
+// stalls halfway through a page, so nothing else can be relied on to ask for the next frame.
+void EventLoop::catch_up_on_held_back_rendering_update_after(AK::Duration delay)
+{
+    if (!m_held_back_rendering_update_timer) {
+        m_held_back_rendering_update_timer = Platform::Timer::create_single_shot(GC::Heap::the(), AK::Duration::zero(), GC::create_function(GC::Heap::the(), [] {
+            for (auto const& page : pages_of_local_roots())
+                page->client().request_frame();
+        }));
+    }
+    m_held_back_rendering_update_timer->restart(delay);
 }
 
 enum class StyleTakenIn : u8 {
@@ -1121,7 +1136,11 @@ void EventLoop::update_the_rendering()
     //     laid out once for every piece of it that arrives, and take time growing with the square of its length. After
     //     the first update, a loading document is updated at most four times a second; one that animates is not held
     //     back. Once it has loaded, every rendering opportunity counts again.
+    //     Until the document has shown anything, only the time the last update took counts: a page whose content arrives
+    //     right after an empty first update would otherwise stay blank for the rest of that quarter of a second.
     static constexpr auto minimum_time_between_updates_while_loading = AK::Duration::from_milliseconds(250);
+    auto minimum_time_between_updates_before_first_content = min(minimum_time_between_updates_while_loading, AK::Duration::from_milliseconds(static_cast<i64>(m_last_rendering_update_duration * 4)));
+    Optional<AK::Duration> held_back_for;
     auto now = MonotonicTime::now();
     docs.remove_all_matching([&](auto const& document) {
         // NB: Laying the document out before its cached fonts are there only has it laid out again once they are.
@@ -1132,13 +1151,18 @@ void EventLoop::update_the_rendering()
             return false;
         }
         auto last = document->last_rendering_update_while_loading();
-        if (last.has_value() && now - *last < minimum_time_between_updates_while_loading
+        auto minimum_time = PaintTiming::has_reported_first_contentful_paint(*document) ? minimum_time_between_updates_while_loading : minimum_time_between_updates_before_first_content;
+        if (last.has_value() && now - *last < minimum_time
             && !document->window()->animation_frame_callback_driver().has_callbacks()) {
+            auto remaining_time = minimum_time - (now - *last);
+            held_back_for = held_back_for.has_value() ? min(*held_back_for, remaining_time) : remaining_time;
             return true;
         }
         document->set_last_rendering_update_while_loading(now);
         return false;
     });
+    if (held_back_for.has_value())
+        catch_up_on_held_back_rendering_update_after(*held_back_for + AK::Duration::from_milliseconds(1));
 
     // 6. For each doc of docs, reveal doc.
     for (auto& document : docs)

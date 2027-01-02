@@ -439,6 +439,11 @@ static GC::Ptr<DOM::Element> element_which_determines_the_containing_block_of(La
     return nullptr;
 }
 
+bool has_reported_first_contentful_paint(DOM::Document const& document)
+{
+    return document.paint_timing_state().set_of_previously_reported_paints.contains(first_contentful_paint_name());
+}
+
 // https://w3c.github.io/paint-timing/#mark-paint-timing
 void mark_paint_timing(DOM::Document& document)
 {
