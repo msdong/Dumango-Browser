@@ -18,7 +18,7 @@ static constexpr auto feed_list = to_array<SafeBrowsingFeed>({
     // NB: abuse.ch hands out URLhaus itself only with a personal key; malware-filter publishes its online domains freely.
     { "urlhaus"sv, "URLhaus (malware-filter)"sv, "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt"sv, SafeBrowsingThreat::Malware, SafeBrowsingFeed::Format::Hosts, "https://malware-filter.pages.dev/urlhaus-filter-domains-online.txt"sv },
     { "openphish"sv, "OpenPhish Community"sv, "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt"sv, SafeBrowsingThreat::Phishing },
-    { "phishingdatabase"sv, "Phishing.Database"sv, "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt"sv, SafeBrowsingThreat::Phishing, SafeBrowsingFeed::Format::Hosts, "https://phish.co.za/latest/phishing-domains-ACTIVE.txt"sv },
+    { "phishingdatabase"sv, "Phishing.Database"sv, "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE/phishing-domains-ACTIVE.manifest.txt"sv, SafeBrowsingThreat::Phishing, SafeBrowsingFeed::Format::Hosts, "https://phish.co.za/latest/phishing-domains-ACTIVE.txt"sv, true },
 });
 
 // FNV-1a with 64 bits: fast enough for lists of hundreds of thousands of entries at startup, and wide enough that a
@@ -36,6 +36,29 @@ u64 SafeBrowsing::expression_hash(StringView expression)
 ReadonlySpan<SafeBrowsingFeed> SafeBrowsing::feeds()
 {
     return feed_list;
+}
+
+Vector<URL::URL> SafeBrowsing::parts_of_manifest(URL::URL const& manifest_url, StringView manifest)
+{
+    static constexpr size_t maximum_part_count = 16;
+
+    Vector<URL::URL> parts;
+    for (auto line : manifest.split_view('\n')) {
+        auto name = line.trim_whitespace();
+        if (name.is_empty())
+            continue;
+        // NB: Only files next to the manifest are taken, so it can't send the browser anywhere else.
+        auto is_file_name = name.ends_with(".txt"sv) && !name.starts_with('.') && all_of(name, [](char c) { return is_ascii_alphanumeric(c) || c == '-' || c == '_' || c == '.'; });
+        auto url = is_file_name ? URL::Parser::basic_parse(name, manifest_url) : Optional<URL::URL> {};
+        if (!url.has_value())
+            return {};
+        if (parts.contains_slow(*url))
+            continue;
+        if (parts.size() == maximum_part_count)
+            return {};
+        parts.append(url.release_value());
+    }
+    return parts;
 }
 
 static Optional<String> canonical_host(URL::URL const& url)

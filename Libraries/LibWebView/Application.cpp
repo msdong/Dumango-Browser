@@ -4302,6 +4302,8 @@ void Application::start_safe_browsing_update(bool forced)
         return;
 
     m_pending_safe_browsing_feeds.clear();
+    m_safe_browsing_remaining_parts.clear();
+    m_safe_browsing_finished_parts.clear();
     m_safe_browsing_run.clear();
     for (auto const& feed : SafeBrowsing::feeds()) {
         auto updated_at = m_safe_browsing_updated_at.get(MUST(String::from_utf8(feed.identifier)));
@@ -4315,7 +4317,7 @@ void Application::start_safe_browsing_update(bool forced)
 
 void Application::update_next_safe_browsing_feed()
 {
-    if (m_pending_safe_browsing_feeds.is_empty())
+    if (m_pending_safe_browsing_feeds.is_empty() || m_safe_browsing_update_request)
         return;
     auto identifier = m_pending_safe_browsing_feeds.first();
     auto feed = find_value(SafeBrowsing::feeds(), [&](auto const& feed) { return feed.identifier == identifier; });
@@ -4325,7 +4327,9 @@ void Application::update_next_safe_browsing_feed()
         if (status.identifier == identifier)
             status.state = SafeBrowsingFeedStatus::State::Loading;
     }
-    auto url = m_safe_browsing_redirect_url.has_value() ? exchange(m_safe_browsing_redirect_url, {}) : URL::Parser::basic_parse(m_safe_browsing_use_mirror ? feed->mirror_url : feed->url);
+    auto url = m_safe_browsing_redirect_url.has_value()  ? exchange(m_safe_browsing_redirect_url, {})
+        : !m_safe_browsing_remaining_parts.is_empty() ? Optional<URL::URL> { m_safe_browsing_remaining_parts.first() }
+                                                      : URL::Parser::basic_parse(m_safe_browsing_use_mirror ? feed->mirror_url : feed->url);
     auto client = request_server_client();
     if (!url.has_value() || client.is_error()) {
         m_safe_browsing_failure = "Der Netzwerkdienst ist nicht verfügbar"_string;
@@ -4393,6 +4397,13 @@ void Application::update_next_safe_browsing_feed()
                 m_safe_browsing_failure = "Die Liste kam leer an; die bisherige bleibt aktiv"_string;
             }
             if (!network_error.has_value() && m_safe_browsing_update_response_ok && !m_pending_safe_browsing_feeds.is_empty()) {
+                auto feed = find_value(SafeBrowsing::feeds(), [&](auto const& feed) { return feed.identifier == m_pending_safe_browsing_feeds.first(); });
+                if (feed->url_is_manifest && !m_safe_browsing_use_mirror && !take_part_of_safe_browsing_feed()) {
+                    finish_safe_browsing_feed_update(false);
+                    return;
+                }
+            }
+            if (!network_error.has_value() && m_safe_browsing_update_response_ok && !m_pending_safe_browsing_feeds.is_empty()) {
                 auto identifier = m_pending_safe_browsing_feeds.first();
                 auto path = safe_browsing_path(ByteString::formatted("{}.txt", identifier));
                 // NB: A list whose contents did not change since the last time is reported as up to date.
@@ -4431,6 +4442,36 @@ void Application::update_next_safe_browsing_feed()
         });
 }
 
+// Takes what arrived of a list with a manifest, which is the manifest or one of its files. Returns whether the whole list
+// is in the payload now. Otherwise, the next file is asked for, or the list failed.
+bool Application::take_part_of_safe_browsing_feed()
+{
+    if (m_safe_browsing_remaining_parts.is_empty()) {
+        m_safe_browsing_finished_parts.clear();
+        // NB: The files are next to the address the manifest came from, which a redirect may have changed.
+        m_safe_browsing_remaining_parts = SafeBrowsing::parts_of_manifest(m_safe_browsing_update_request_url, StringView { m_safe_browsing_update_payload.bytes() });
+        m_safe_browsing_asks_for_next_part = !m_safe_browsing_remaining_parts.is_empty();
+        if (!m_safe_browsing_asks_for_next_part)
+            m_safe_browsing_failure = "Das Verzeichnis der Liste ist unbrauchbar"_string;
+        return false;
+    }
+
+    if (m_safe_browsing_finished_parts.size() + m_safe_browsing_update_payload.size() >= safe_browsing_feed_size_limit) {
+        m_safe_browsing_failure = "Die Liste ist größer als erlaubt"_string;
+        return false;
+    }
+    m_safe_browsing_remaining_parts.take_first();
+    m_safe_browsing_finished_parts.append(m_safe_browsing_update_payload.bytes());
+    // NB: The last line of a file may come without its end.
+    m_safe_browsing_finished_parts.append('\n');
+    if (!m_safe_browsing_remaining_parts.is_empty()) {
+        m_safe_browsing_asks_for_next_part = true;
+        return false;
+    }
+    m_safe_browsing_update_payload = move(m_safe_browsing_finished_parts);
+    return true;
+}
+
 void Application::finish_safe_browsing_feed_update(bool saved)
 {
     if (!m_safe_browsing_update_request)
@@ -4444,6 +4485,12 @@ void Application::finish_safe_browsing_feed_update(bool saved)
         return;
     }
     m_safe_browsing_redirect_count = 0;
+    if (exchange(m_safe_browsing_asks_for_next_part, false)) {
+        Core::deferred_invoke([this] { update_next_safe_browsing_feed(); });
+        return;
+    }
+    m_safe_browsing_remaining_parts.clear();
+    m_safe_browsing_finished_parts.clear();
     // NB: A feed that failed at its own address is asked for once more where another site publishes the same list.
     if (!saved && !m_safe_browsing_use_mirror && !m_pending_safe_browsing_feeds.is_empty()) {
         auto identifier = m_pending_safe_browsing_feeds.first();

@@ -9,11 +9,49 @@ set(SAFE_BROWSING_SNAPSHOT_MAXIMUM_AGE_SECONDS 86400)
 
 # identifier|URL|smallest plausible size in bytes; keep in step with SafeBrowsing::feeds(). Only lists whose licenses
 # allow passing them on come with the browser: URLhaus (CC0) and Phishing.Database (MIT). The OpenPhish community feed
-# is downloaded by each browser itself.
+# is downloaded by each browser itself. A URL that ends with .manifest.txt leads to a text that names the files next to it
+# which make up the list.
 set(SAFE_BROWSING_SNAPSHOT_FEEDS
     "urlhaus|https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt|1000"
-    "phishingdatabase|https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt|1000000"
+    "phishingdatabase|https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE/phishing-domains-ACTIVE.manifest.txt|1000000"
 )
+
+# Downloads the list to the path, and sets the result variable to whether all of it arrived.
+function(download_safe_browsing_list url path result)
+    set(${result} FALSE PARENT_SCOPE)
+    file(DOWNLOAD "${url}" "${path}" INACTIVITY_TIMEOUT 20 TIMEOUT 300 STATUS status)
+    list(GET status 0 status_code)
+    if (NOT status_code EQUAL 0)
+        return()
+    endif()
+    if (url MATCHES "\\.manifest\\.txt$")
+        file(STRINGS "${path}" part_names)
+        list(TRANSFORM part_names STRIP)
+        list(REMOVE_DUPLICATES part_names)
+        list(FILTER part_names EXCLUDE REGEX "^$")
+        list(LENGTH part_names part_count)
+        if (part_count EQUAL 0 OR part_count GREATER 16)
+            return()
+        endif()
+        get_filename_component(directory_url "${url}" DIRECTORY)
+        file(WRITE "${path}" "")
+        foreach(part_name IN LISTS part_names)
+            if (NOT part_name MATCHES "^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.txt$")
+                return()
+            endif()
+            file(DOWNLOAD "${directory_url}/${part_name}" "${path}.part" INACTIVITY_TIMEOUT 20 TIMEOUT 300 STATUS status)
+            list(GET status 0 status_code)
+            if (NOT status_code EQUAL 0)
+                file(REMOVE "${path}.part")
+                return()
+            endif()
+            file(READ "${path}.part" part_contents)
+            file(REMOVE "${path}.part")
+            file(APPEND "${path}" "${part_contents}\n")
+        endforeach()
+    endif()
+    set(${result} TRUE PARENT_SCOPE)
+endfunction()
 
 file(MAKE_DIRECTORY "${SAFE_BROWSING_SNAPSHOT_CACHE}")
 file(MAKE_DIRECTORY "${SAFE_BROWSING_SNAPSHOT_DIR}")
@@ -41,14 +79,13 @@ foreach(feed IN LISTS SAFE_BROWSING_SNAPSHOT_FEEDS)
     if (feed_needs_download AND ENABLE_NETWORK_DOWNLOADS)
         message(STATUS "Downloading the phishing list ${feed_identifier} for the browser to start with")
         set(feed_fresh_path "${feed_path}.fresh")
-        file(DOWNLOAD "${feed_url}" "${feed_fresh_path}" INACTIVITY_TIMEOUT 20 TIMEOUT 300 STATUS feed_status)
-        list(GET feed_status 0 feed_status_code)
+        download_safe_browsing_list("${feed_url}" "${feed_fresh_path}" feed_arrived)
         set(feed_fresh_size 0)
         if (EXISTS "${feed_fresh_path}")
             file(SIZE "${feed_fresh_path}" feed_fresh_size)
         endif()
         # NB: A cut-off or empty answer must not replace a complete list.
-        if (feed_status_code EQUAL 0 AND feed_fresh_size GREATER feed_minimum_size)
+        if (feed_arrived AND feed_fresh_size GREATER feed_minimum_size)
             file(RENAME "${feed_fresh_path}" "${feed_path}")
         else()
             file(REMOVE "${feed_fresh_path}")

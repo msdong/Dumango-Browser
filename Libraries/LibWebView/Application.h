@@ -902,6 +902,7 @@ private:
     void persist_safe_browsing_state() const;
     void update_next_safe_browsing_feed();
     void finish_safe_browsing_feed_update(bool saved);
+    bool take_part_of_safe_browsing_feed();
     ByteString safe_browsing_path(StringView file) const;
     ByteString safe_browsing_index_path(StringView identifier) const;
     void save_safe_browsing_index(StringView identifier) const;
@@ -952,6 +953,10 @@ private:
     void ask_quad9(String host, String encoded_query, size_t endpoint_index, Function<void(SafeBrowsingMatch)> on_match, Function<void(bool answered)> on_finished);
     HashTable<String> m_unverified_allowed_hosts;
     bool m_safe_browsing_use_mirror { false };
+    // The files of a list with a manifest that are still to come, and the contents of those before.
+    Vector<URL::URL> m_safe_browsing_remaining_parts;
+    ByteBuffer m_safe_browsing_finished_parts;
+    bool m_safe_browsing_asks_for_next_part { false };
     OwnPtr<BrowserProcess> m_browser_process;
     bool m_should_exit_after_profile_coordination { false };
     bool m_browser_is_unresponsive { false };

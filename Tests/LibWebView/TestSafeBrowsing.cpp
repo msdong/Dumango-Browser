@@ -154,3 +154,22 @@ TEST_CASE(a_damaged_or_outdated_feed_index_is_not_taken)
     EXPECT_EQ(other.listed_count(), 1uz);
     EXPECT(other.check(parse_url("https://kept.example/"sv)).has_value());
 }
+
+TEST_CASE(a_manifest_names_the_files_of_a_list)
+{
+    auto manifest_url = parse_url("https://lists.example/phishing/list.manifest.txt"sv);
+    auto parts = WebView::SafeBrowsing::parts_of_manifest(manifest_url, "list1.txt\nlist1.txt\r\n\nlist2.txt\n"sv);
+    EXPECT_EQ(parts.size(), 2uz);
+    EXPECT_EQ(parts[0].serialize(), "https://lists.example/phishing/list1.txt"sv);
+    EXPECT_EQ(parts[1].serialize(), "https://lists.example/phishing/list2.txt"sv);
+
+    // Nothing but the names of files next to the manifest.
+    for (auto manifest : { ""sv, "https://other.example/list.txt"sv, "//other.example/list.txt"sv, "../list.txt"sv, "..\\list.txt"sv, "/list.txt"sv, ".txt"sv,
+             "list1.txt\n<!DOCTYPE html>"sv, "list.txt?x.txt"sv, "phish-bank.example"sv })
+        EXPECT(WebView::SafeBrowsing::parts_of_manifest(manifest_url, manifest).is_empty());
+
+    StringBuilder many;
+    for (size_t i = 0; i < 17; ++i)
+        many.appendff("list{}.txt\n", i);
+    EXPECT(WebView::SafeBrowsing::parts_of_manifest(manifest_url, many.string_view()).is_empty());
+}

@@ -39,6 +39,10 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
 - If the initializer of a class field gave the first object another prototype, or added or removed a property, later
   objects of the class could get that change too although their initializer did not make it.
 
+### The large list of phishing pages arrives again
+- Phishing.Database gave up the address of its list, so the browser depended on a mirror that often refuses. The browser
+  now loads the list's files from where the project keeps them today, and the build takes the list it ships from there.
+
 ### Smaller hardening
 - Favorites of the new tab page that arrive by sync open only `http:` and `https:` addresses.
 - AVIF and WebP pictures whose frames differ in size from what the file announces are refused.

@@ -44,6 +44,8 @@ struct SafeBrowsingFeed {
     Format format { Format::URLs };
     // Another address that publishes the same list, asked when the first one fails.
     StringView mirror_url {};
+    // Whether the URL leads to a manifest: a text that names the files next to it which make up the list.
+    bool url_is_manifest { false };
 };
 
 struct SafeBrowsingMatch {
@@ -65,6 +67,8 @@ public:
     // The free feeds the lists come from: the online malware domains of URLhaus, as malware-filter publishes them, and the
     // community feed of OpenPhish and the active domains of Phishing.Database for phishing.
     static ReadonlySpan<SafeBrowsingFeed> feeds();
+    // The URLs of the files a manifest names, each once, or none if it is not one.
+    static Vector<URL::URL> parts_of_manifest(URL::URL const& manifest_url, StringView manifest);
 
     // The URL in the canonical form the lists are kept in, such as "example.com/path?query", or none for a URL that no
     // list can name.
