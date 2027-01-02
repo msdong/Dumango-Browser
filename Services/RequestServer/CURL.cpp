@@ -200,11 +200,15 @@ static bool is_local_host_name(StringView host)
 // As in Chrome, the certificate of a public site must have been published in at least two of the known Certificate
 // Transparency logs, by distinct logs, so that a certificate an authority issued in secret is refused. The handshake
 // goes on, but the verification result says so, and curl fails the request like for any other certificate problem.
-// Sites of the local network and certificates the user trusts by exception are left alone.
+// Sites of the local network and certificates the user trusts by exception are left alone. An exception is for one
+// certificate: any other that the same host and port presents must have been published.
 static int check_certificate_transparency(CT_POLICY_EVAL_CTX const* policy_context, STACK_OF(SCT) const* scts, void* argument)
 {
     auto const& collector = *static_cast<AIACollector const*>(argument);
-    if (is_local_host_name(collector.host) || has_any_certificate_exception(collector.host, collector.port))
+    if (is_local_host_name(collector.host))
+        return 1;
+    if (auto* certificate = CT_POLICY_EVAL_CTX_get0_cert(policy_context); certificate && has_any_certificate_exception(collector.host, collector.port)
+        && has_certificate_exception(collector.host, collector.port, certificate_fingerprint(certificate)))
         return 1;
 
     // NB: OpenSSL misses the timestamps embedded in some certificates, so those are read from the certificate here and

@@ -11,7 +11,9 @@
 #include <AK/ScopeGuard.h>
 #include <AK/StringBuilder.h>
 #include <AK/Time.h>
+#include <LibCore/File.h>
 #include <LibCrypto/Hash/Hash.h>
+#include <LibTest/TemporaryDirectory.h>
 #include <LibTest/TestCase.h>
 #include <LibThreading/Thread.h>
 #include <LibURL/Parser.h>
@@ -24,8 +26,10 @@
 #include <arpa/inet.h>
 #include <curl/curl.h>
 #include <netinet/in.h>
+#include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
+#include <openssl/x509v3.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -507,4 +511,105 @@ TEST_CASE(certificate_exception_does_not_allow_other_websocket_or_preconnect_cer
     RequestServer::add_certificate_exception(ByteString { host }, another_certificate.port(), *rejected.rejected_self_signed_certificate_fingerprint);
     EXPECT_EQ(connect_websocket(another_certificate), CURLE_PEER_FAILED_VERIFICATION);
     EXPECT_EQ(fetch(another_certificate, true).code, CURLE_PEER_FAILED_VERIFICATION);
+}
+
+// A certificate authority made for one run of a test, and a certificate it issued, which is in no Certificate
+// Transparency log.
+struct UnpublishedCertificate {
+    ByteString authority;
+    ByteString certificate;
+    ByteString key;
+};
+
+static UnpublishedCertificate create_unpublished_certificate(StringView hostname)
+{
+    auto pem_of = [](auto write) {
+        auto* bio = BIO_new(BIO_s_mem());
+        VERIFY(bio);
+        ScopeGuard free_bio = [&] { BIO_free(bio); };
+        VERIFY(write(bio) == 1);
+        char* data = nullptr;
+        auto length = BIO_get_mem_data(bio, &data);
+        return ByteString { data, static_cast<size_t>(length) };
+    };
+    auto create = [](EVP_PKEY* key, StringView common_name, long serial, X509* issuer, EVP_PKEY* issuer_key, ReadonlySpan<Array<char const*, 2>> extensions) {
+        auto* certificate = X509_new();
+        VERIFY(certificate);
+        VERIFY(X509_set_version(certificate, X509_VERSION_3) == 1);
+        VERIFY(ASN1_INTEGER_set(X509_get_serialNumber(certificate), serial) == 1);
+        VERIFY(X509_gmtime_adj(X509_getm_notBefore(certificate), -24 * 60 * 60));
+        VERIFY(X509_gmtime_adj(X509_getm_notAfter(certificate), 24 * 60 * 60));
+        VERIFY(X509_NAME_add_entry_by_txt(X509_get_subject_name(certificate), "CN", MBSTRING_UTF8, reinterpret_cast<u8 const*>(common_name.characters_without_null_termination()), static_cast<int>(common_name.length()), -1, 0) == 1);
+        VERIFY(X509_set_issuer_name(certificate, X509_get_subject_name(issuer ? issuer : certificate)) == 1);
+        VERIFY(X509_set_pubkey(certificate, key) == 1);
+        X509V3_CTX context;
+        X509V3_set_ctx(&context, issuer ? issuer : certificate, certificate, nullptr, nullptr, 0);
+        for (auto const& extension_to_add : extensions) {
+            auto* extension = X509V3_EXT_conf(nullptr, &context, extension_to_add[0], extension_to_add[1]);
+            VERIFY(extension);
+            VERIFY(X509_add_ext(certificate, extension, -1) == 1);
+            X509_EXTENSION_free(extension);
+        }
+        VERIFY(X509_sign(certificate, issuer_key, EVP_sha256()) > 0);
+        return certificate;
+    };
+
+    auto* authority_key = EVP_EC_gen("P-256");
+    auto* key = EVP_EC_gen("P-256");
+    VERIFY(authority_key && key);
+
+    Array<Array<char const*, 2>, 3> authority_extensions { {
+        { "subjectKeyIdentifier", "hash" },
+        { "basicConstraints", "critical,CA:TRUE" },
+        { "keyUsage", "critical,keyCertSign" },
+    } };
+    auto* authority = create(authority_key, "Certificate Transparency Test CA"sv, 1, nullptr, authority_key, authority_extensions);
+
+    auto alternative_name = ByteString::formatted("DNS:{}", hostname);
+    Array<Array<char const*, 2>, 4> extensions { {
+        { "subjectAltName", alternative_name.characters() },
+        { "basicConstraints", "critical,CA:FALSE" },
+        { "keyUsage", "critical,digitalSignature" },
+        { "extendedKeyUsage", "serverAuth" },
+    } };
+    auto* certificate = create(key, hostname, 2, authority, authority_key, extensions);
+
+    ScopeGuard free_all = [&] {
+        X509_free(certificate);
+        X509_free(authority);
+        EVP_PKEY_free(key);
+        EVP_PKEY_free(authority_key);
+    };
+    return {
+        .authority = pem_of([&](BIO* bio) { return PEM_write_bio_X509(bio, authority); }),
+        .certificate = pem_of([&](BIO* bio) { return PEM_write_bio_X509(bio, certificate); }),
+        .key = pem_of([&](BIO* bio) { return PEM_write_bio_PrivateKey(bio, key, nullptr, nullptr, 0, nullptr, nullptr); }),
+    };
+}
+
+// The exception for one certificate leaves the demand that any other was published in place.
+TEST_CASE(exception_does_not_lift_certificate_transparency_for_other_certificates)
+{
+    Test::TemporaryDirectory directory { "TestCertificateTransparency"sv };
+    auto log_list_path = directory.path().append("CTLogList.cnf"sv).string();
+    {
+        auto file = MUST(Core::File::open(log_list_path, Core::File::OpenMode::Write));
+        MUST(file->write_until_depleted("enabled_logs = log0\n\n[log0]\ndescription = Google: Google Argon2026h2\nkey = MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKjpni/66DIYrSlGK6Rf+e6F2c/28ZUvDJ79N81+gyimAESAyeNZ++TRgjHWg9TVQnKHTSU0T1TtqDupFnSQTIg==\n"sv));
+    }
+
+    auto hostname = "ct.example"sv;
+    auto unpublished = create_unpublished_certificate(hostname);
+    TLSServer server { unpublished.certificate, unpublished.key };
+    EXPECT_EQ(fetch(server, false, hostname, unpublished.authority).code, CURLE_OK);
+
+    RequestServer::set_certificate_transparency_log_list(log_list_path);
+    ScopeGuard forget_log_list = [] { RequestServer::set_certificate_transparency_log_list({}); };
+    EXPECT_EQ(fetch(server, false, hostname, unpublished.authority).code, CURLE_PEER_FAILED_VERIFICATION);
+
+    // NB: OpenSSL ends the handshake itself here, as an exception for the host makes it verify the peer.
+    RequestServer::add_certificate_exception(hostname, server.port(), fingerprint_of(self_signed_a_certificate));
+    EXPECT_EQ(fetch(server, false, hostname, unpublished.authority).code, CURLE_SSL_CONNECT_ERROR);
+
+    RequestServer::add_certificate_exception(hostname, server.port(), fingerprint_of(unpublished.certificate));
+    EXPECT_EQ(fetch(server, false, hostname, unpublished.authority).code, CURLE_OK);
 }
