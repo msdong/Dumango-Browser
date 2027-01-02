@@ -80,8 +80,7 @@ Utf16String generate_new_blob_url()
     auto serialized = origin.serialize();
 
     // 6. If serialized is "null", set it to an implementation-defined value.
-    if (serialized == "null"sv)
-        serialized = "ladybird"_string;
+    // NB: Other browsers keep "null", and so do we.
 
     // 7. Append serialized to result.
     result.append_ascii(serialized.bytes_as_string_view());

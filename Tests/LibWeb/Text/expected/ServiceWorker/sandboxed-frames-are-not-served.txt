@@ -1,0 +1,4 @@
+ready
+no sandbox: service worker
+allow-scripts allow-same-origin: service worker
+allow-scripts: network

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // A page that Cross-Origin-Opener-Policy separates from the one before it must not learn the name of the window,
+    // even if both have the same origin.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        for (const policy of ["unsafe-none", "same-origin"]) {
+            const create = (name, body, headers = {}) =>
+                server.createEcho("GET", `/opener-policy-clears-the-window-name/${policy}/${name}`, {
+                    status: 200,
+                    headers: { "Content-Type": "text/html", ...headers },
+                    body,
+                });
+            const kept = await create("kept", "");
+            const empty = await create("empty", "");
+            const separate = await create(
+                "separate",
+                `<script>
+                    fetch(window.name ? ${JSON.stringify(kept)} : ${JSON.stringify(empty)}).then(() => window.close());
+                <\/script>`,
+                { "Cross-Origin-Opener-Policy": policy }
+            );
+            const start = await create("start", `<script>location = ${JSON.stringify(separate)};<\/script>`);
+            window.open(start, `name-${policy}`);
+            const result = await Promise.race([
+                server.waitForRequest(kept).then(() => "kept"),
+                server.waitForRequest(empty).then(() => "cleared"),
+            ]);
+            println(`${policy}: ${result}`);
+        }
+    });
+</script>

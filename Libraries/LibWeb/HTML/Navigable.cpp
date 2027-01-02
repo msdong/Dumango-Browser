@@ -262,6 +262,13 @@ WebIDL::ExceptionOr<void> Navigable::navigate(NavigateParams params)
                 return WebIDL::SecurityError::create("A frame of another site may navigate the page around it only after the user has used the frame"_utf16);
             return {};
         }
+
+        // AD-HOC: See may_navigate_frame().
+        if (!may_navigate_frame(*source_document, *source_navigable, *this)) {
+            if (params.exceptions_enabled)
+                return WebIDL::SecurityError::create("A document may not navigate a frame of another site that is not embedded in it"_utf16);
+            return {};
+        }
     }
 
     // AD-HOC: See is_too_deeply_nested_to_load(). Only a navigation without a document resource or response can be one

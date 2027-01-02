@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // A document with an opaque origin has no storage key, so what belongs to one refuses to work there.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const page = await server.createEcho("GET", "/sandboxed-document-has-no-storage", {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+            body: `<script>
+                (async () => {
+                    for (const [name, run] of Object.entries({
+                        "caches.open": () => caches.open("a"),
+                        "caches.has": () => caches.has("a"),
+                        "caches.keys": () => caches.keys(),
+                        "caches.match": () => caches.match("/a"),
+                        "caches.delete": () => caches.delete("a"),
+                        "locks.query": () => navigator.locks.query(),
+                    })) {
+                        const result = await run().then(() => "allowed", error => error.name);
+                        parent.postMessage(name + ": " + result, "*");
+                    }
+                    parent.postMessage("done", "*");
+                })();
+            <\/script>`,
+        });
+        for (const sandbox of ["allow-scripts allow-same-origin", "allow-scripts"]) {
+            println(`${sandbox}:`);
+            const frame = document.createElement("iframe");
+            frame.sandbox = sandbox;
+            await new Promise(resolve => {
+                onmessage = ({ data }) => (data === "done" ? resolve() : println(`  ${data}`));
+                frame.src = page;
+                document.body.append(frame);
+            });
+            frame.remove();
+        }
+    });
+</script>

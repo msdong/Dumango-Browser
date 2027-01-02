@@ -15,7 +15,7 @@
                         const uuidRegex = /[a-zA-Z0-9]+-[a-zA-Z0-9]+-[a-zA-Z0-9]+-[a-zA-Z0-9]+-[a-zA-Z0-9]+/g;
                         const normalizedStack = e.stack
                             .replace(uuidRegex, "[flaky-uuid-replaced]")
-                            .replace(/blob:(file:\\/\\/\\/|ladybird\\/)/g, "blob:<origin>/");
+                            .replace(/blob:(file:\\/\\/\\/|ladybird\\/|null\\/)/g, "blob:<origin>/");
                         globalThis.errors.set("${type}", normalizedStack);
                     }
                 `;

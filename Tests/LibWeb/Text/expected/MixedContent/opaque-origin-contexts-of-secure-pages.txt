@@ -1,0 +1,3 @@
+data: worker: blocked
+worker of a sandboxed frame: blocked
+page with a sandbox policy: blocked

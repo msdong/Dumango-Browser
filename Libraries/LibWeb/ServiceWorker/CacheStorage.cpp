@@ -21,6 +21,8 @@
 #include <LibWeb/Platform/Timer.h>
 #include <LibWeb/ServiceWorker/CacheStorage.h>
 #include <LibWeb/ServiceWorker/CacheStorageClient.h>
+#include <LibWeb/StorageAPI/StorageKey.h>
+#include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/WebIDL/Promise.h>
 
 namespace Web::ServiceWorker {
@@ -401,9 +403,22 @@ void CacheStorage::cache_did_change(JS::Realm& realm, GC::Ref<RequestResponseLis
         store(*cache_name, *list);
 }
 
+// https://w3c.github.io/ServiceWorker/#cachestorage-interface
+// A document or worker of an opaque origin, such as one in a sandbox, has no storage key, and no caches with it.
+bool CacheStorage::reject_without_storage_key(JS::Realm& realm, GC::Ref<WebIDL::Promise> promise) const
+{
+    if (!m_settings || StorageAPI::obtain_a_storage_key(*m_settings).has_value())
+        return false;
+    WebIDL::reject_promise(realm, promise, WebIDL::SecurityError::create("This document has no access to cache storage"_utf16));
+    return true;
+}
+
 // https://w3c.github.io/ServiceWorker/#cache-storage-match
 void CacheStorage::match(JS::Realm& realm, Fetch::RequestInfo request, MultiCacheQueryOptions options, GC::Ref<WebIDL::Promise> promise)
 {
+    if (reject_without_storage_key(realm, promise))
+        return;
+
     // 1. If options["cacheName"] exists, then:
     if (options.cache_name.has_value()) {
         // 1. Return a new promise promise and run the following substeps in parallel:
@@ -470,6 +485,9 @@ void CacheStorage::match(JS::Realm& realm, Fetch::RequestInfo request, MultiCach
 // https://w3c.github.io/ServiceWorker/#cache-storage-has
 void CacheStorage::has(JS::Realm& realm, Utf16String const& cache_name, GC::Ref<WebIDL::Promise> promise)
 {
+    if (reject_without_storage_key(realm, promise))
+        return;
+
     // 2. Run the following substeps in parallel:
     Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(*this, realm, promise, cache_name), [](auto& self, auto& realm, auto& promise, auto& cache_name) {
         HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
@@ -484,6 +502,9 @@ void CacheStorage::has(JS::Realm& realm, Utf16String const& cache_name, GC::Ref<
 // https://w3c.github.io/ServiceWorker/#cache-storage-open
 void CacheStorage::open(JS::Realm& realm, Utf16String const& cache_name, GC::Ref<WebIDL::Promise> promise)
 {
+    if (reject_without_storage_key(realm, promise))
+        return;
+
     // 2. Run the following substeps in parallel:
     Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(*this, realm, promise, cache_name), [](auto& self, auto& realm, auto& promise, auto& cache_name) {
         HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
@@ -504,6 +525,9 @@ void CacheStorage::open(JS::Realm& realm, Utf16String const& cache_name, GC::Ref
 // https://w3c.github.io/ServiceWorker/#cache-storage-delete
 void CacheStorage::delete_(JS::Realm& realm, Utf16String const& cache_name, GC::Ref<WebIDL::Promise> promise)
 {
+    if (reject_without_storage_key(realm, promise))
+        return;
+
     // 2. Run the following substeps in parallel:
     Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(*this, realm, promise, cache_name), [](auto& self, auto& realm, auto& promise, auto& cache_name) {
         HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };
@@ -521,6 +545,9 @@ void CacheStorage::delete_(JS::Realm& realm, Utf16String const& cache_name, GC::
 // https://w3c.github.io/ServiceWorker/#cache-storage-keys
 void CacheStorage::keys(JS::Realm& realm, GC::Ref<WebIDL::Promise> promise)
 {
+    if (reject_without_storage_key(realm, promise))
+        return;
+
     // 2. Run the following substeps in parallel:
     Platform::EventLoopPlugin::the().deferred_invoke(GC::create_function(GC::Heap::the(), GC::captures(*this, realm, promise), [](auto& self, auto& realm, auto& promise) {
         HTML::TemporaryExecutionContext context { realm, HTML::TemporaryExecutionContext::CallbacksEnabled::Yes };

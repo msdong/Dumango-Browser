@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // A worker from a data: URL, a worker of a sandboxed frame and a page with a sandbox policy have an opaque origin,
+    // which is never potentially trustworthy. Code of a secure page must not get around mixed content checks by moving
+    // into one of them.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const insecure = new URL(await server.createEcho("GET", "/mixed-content-opaque-origin-target", {
+            status: 200,
+            headers: { "Content-Type": "text/plain", "Access-Control-Allow-Origin": "*" },
+            body: "target",
+        }));
+        insecure.hostname = uniqueTestHostname("mixed-content-opaque-origin");
+
+        const tryFetch = `fetch("${insecure.href}").then(() => "allowed", () => "blocked")`;
+        const workerSource = `${tryFetch}.then(result => postMessage(result))`;
+        const runWorker = `
+            const run = (name, url) => {
+                const worker = new Worker(url);
+                worker.onmessage = event => (window.opener || top.opener).postMessage(name + ": " + event.data, "*");
+            };`;
+        const frame = `<script>${runWorker}
+            run("worker of a sandboxed frame", URL.createObjectURL(new Blob([${JSON.stringify(workerSource)}])));<\/script>`;
+        const page = `<!DOCTYPE html><script>${runWorker}
+            run("data: worker", "data:text/javascript," + encodeURIComponent(${JSON.stringify(workerSource)}));
+            <\/script><iframe sandbox="allow-scripts" srcdoc="${frame.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"></iframe>`;
+        const sandboxedPage = `<!DOCTYPE html><script>
+            ${tryFetch}.then(result => opener.postMessage("page with a sandbox policy: " + result, "*"));<\/script>`;
+
+        const run = async (path, headers, body, makeSecure, count) => {
+            const url = new URL(await server.createEcho("GET", path, {
+                status: 200,
+                headers: { "Content-Type": "text/html", ...headers },
+                body,
+            }));
+            makeSecure(url);
+            const messages = [];
+            const done = new Promise(resolve => {
+                addEventListener("message", function receive(event) {
+                    messages.push(event.data);
+                    if (messages.length < count) return;
+                    removeEventListener("message", receive);
+                    resolve();
+                });
+            });
+            const popup = window.open(url);
+            await done;
+            popup.close();
+            for (const message of messages.sort()) println(message);
+        };
+
+        await run("/mixed-content-opaque-origin-page", {}, page, url => (url.hostname = uniqueLocalhostHostname("mixed-content-opaque-origin")), 2);
+        await run(
+            "/mixed-content-opaque-origin-sandboxed-page",
+            { "Content-Security-Policy": "sandbox allow-scripts" },
+            sandboxedPage,
+            url => {
+                url.protocol = "https:";
+                url.port = internals.getHttpsEchoServerPort();
+            },
+            1
+        );
+    });
+</script>

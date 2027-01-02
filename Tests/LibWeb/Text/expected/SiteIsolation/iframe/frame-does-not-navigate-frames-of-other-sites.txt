@@ -1,0 +1,5 @@
+frame around it: SecurityError
+replace the frame around it: SecurityError
+frame next to it: SecurityError
+frame around it within its own page: navigated
+frame next to it within its own page: navigated

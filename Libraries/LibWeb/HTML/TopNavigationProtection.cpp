@@ -47,4 +47,16 @@ bool may_navigate_its_top_level_page(DOM::Document const& source_document, Navig
     return true;
 }
 
+bool may_navigate_frame(DOM::Document const& source_document, Navigable const& source, Navigable const& target)
+{
+    if (target.is_top_level_traversable() || &source == &target || source.is_ancestor_of(target))
+        return true;
+
+    for (auto const* navigable = &target; navigable; navigable = navigable->parent().ptr()) {
+        if (auto origin = navigable->active_document_origin(); origin.has_value() && origin->is_same_origin(source_document.origin()))
+            return true;
+    }
+    return false;
+}
+
 }

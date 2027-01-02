@@ -1,0 +1,14 @@
+allow-scripts allow-same-origin:
+  caches.open: allowed
+  caches.has: allowed
+  caches.keys: allowed
+  caches.match: allowed
+  caches.delete: allowed
+  locks.query: allowed
+allow-scripts:
+  caches.open: SecurityError
+  caches.has: SecurityError
+  caches.keys: SecurityError
+  caches.match: SecurityError
+  caches.delete: SecurityError
+  locks.query: SecurityError

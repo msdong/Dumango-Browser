@@ -2,4 +2,4 @@ securitypolicyviolation in the source: form-action, disposition: enforce, blocke
 sibling navigated
 WebContent#0
   iframe#0: remote WebContent#1
-  iframe#1: remote WebContent#2
+  iframe#1: local

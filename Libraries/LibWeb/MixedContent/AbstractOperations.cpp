@@ -70,6 +70,16 @@ ProhibitsMixedSecurityContexts does_settings_prohibit_mixed_security_contexts(HT
     if (SecureContexts::is_origin_potentially_trustworthy(settings.origin()) == SecureContexts::Trustworthiness::PotentiallyTrustworthy)
         return ProhibitsMixedSecurityContexts::ProhibitsMixedSecurityContexts;
 
+    // AD-HOC: The origin of a sandboxed page and of a worker from a data: URL is opaque, and never trustworthy. Without the
+    //         following, code from an https: page would lose the protection of this specification by moving into such a
+    //         context. Like other browsers, look at where that context came from.
+    if (HTML::window_from_global_object(settings.global_object())) {
+        if (settings.creation_url.scheme() == "https"sv)
+            return ProhibitsMixedSecurityContexts::ProhibitsMixedSecurityContexts;
+    } else if (settings.origin().is_opaque() && HTML::is_secure_context(settings)) {
+        return ProhibitsMixedSecurityContexts::ProhibitsMixedSecurityContexts;
+    }
+
     // 2. If settings’ global object is a window, then:
     if (auto* window = HTML::window_from_global_object(settings.global_object())) {
         // 1. Set document to settings’ global object's associated Document.

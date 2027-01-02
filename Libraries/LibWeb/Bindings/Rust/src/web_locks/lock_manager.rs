@@ -22,6 +22,7 @@ use crate::bindings::promise::{
 };
 use crate::bindings::{CallContext, Exception, WebIdlResult};
 use crate::dom::abort_signal::{AbortAlgorithm, AnyAbortSignal};
+use crate::storage_api::storage_key::obtain_a_storage_key;
 use crate::web_locks::abstract_operations::{
     LockIdMap, QueriedLock, forget_route, obtain_lock_manager, query_lock_state, queue_web_locks_callback_task,
     queue_web_locks_task, route_new_request, send_release, send_request,
@@ -242,14 +243,23 @@ impl LockManager {
 
         // 3. Let manager be the result of obtaining a lock manager given environment. If that returned failure, then
         //    return a promise rejected with a "SecurityError" DOMException.
-        let manager = obtain_lock_manager(environment);
+        // NB: The UI process keeps the lock state of manager's storage bucket.
+        if obtain_a_storage_key(environment).is_none() {
+            return Ok(create_rejected_promise_from_exception(
+                vm,
+                self.realm,
+                Exception::Dom(
+                    "SecurityError",
+                    Utf16String::from_utf8("This document has no access to web locks"),
+                ),
+            ));
+        }
 
         // 4. Let promise be a new promise.
         let promise = create_promise(vm, self.realm);
 
         // 5. Enqueue the steps to snapshot the lock state for manager with promise to the lock task queue.
-        // NB: The UI process keeps the lock state of manager's storage bucket, and answers at once.
-        let _ = manager;
+        // NB: The UI process answers at once.
         let locks = query_lock_state(self.realm);
         self.snapshot_lock_state(vm, promise, locks);
 

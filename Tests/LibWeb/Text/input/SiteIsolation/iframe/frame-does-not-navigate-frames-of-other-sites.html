@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<script src="../../include.js"></script>
+<script>
+    // A frame can't take the frame around it or next to it to another address, unless that one is embedded in a page of
+    // its own origin.
+    promiseTest(async () => {
+        const httpServer = httpTestServer();
+        const hostnames = {};
+        const echoHtml = async (host, path, body) => {
+            const url = new URL(
+                await httpServer.createEcho("GET", `/frames-of-other-sites-${path}`, {
+                    status: 200,
+                    headers: { "Content-Type": "text/html" },
+                    body: `<!DOCTYPE html>${body}`,
+                })
+            );
+            url.hostname = hostnames[host] ??= uniqueLocalhostHostname(`frames-of-other-sites-${host}`);
+            return url.href;
+        };
+
+        const target = await echoHtml("target", "target", `<script>top.postMessage("navigated", "*");<\/script>`);
+        const attempt = code => `<script>
+            addEventListener("load", () => {
+                try {
+                    ${code}
+                } catch (error) {
+                    top.postMessage(error.name, "*");
+                }
+            });
+        <\/script>`;
+        const report = `<script>onmessage = event => top.opener.postMessage(event.data, "*");<\/script>`;
+
+        const run = async (name, innerHost, code, sibling = "") => {
+            const id = name.replaceAll(" ", "-");
+            const inner = await echoHtml(innerHost, `${id}-inner`, attempt(code));
+            const middle = await echoHtml("middle", `${id}-middle`, `${sibling}<iframe src="${inner}"></iframe>`);
+            const page = await echoHtml("page", `${id}-page`, `${report}<iframe src="${middle}"></iframe>`);
+
+            const received = new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
+            const popup = window.open(page);
+            println(`${name}: ${await received}`);
+            popup.close();
+        };
+
+        const navigate = `.location = ${JSON.stringify(target)};`;
+        const sibling = `<iframe src="${await echoHtml("sibling", "sibling", "")}"></iframe>`;
+        await run("frame around it", "inner", `parent${navigate}`);
+        await run("replace the frame around it", "inner", `parent.location.replace(${JSON.stringify(target)});`);
+        await run("frame next to it", "inner", `parent[0]${navigate}`, sibling);
+        await run("frame around it within its own page", "page", `parent${navigate}`);
+        await run("frame next to it within its own page", "middle", `parent[0]${navigate}`, sibling);
+    });
+</script>

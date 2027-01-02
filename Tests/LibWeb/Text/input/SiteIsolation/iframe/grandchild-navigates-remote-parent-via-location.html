@@ -1,12 +1,11 @@
 <!DOCTYPE html>
 <script src="../../include.js"></script>
 <script>
-    // Assigning parent.location in an isolated frame whose parent is hosted by another process navigates that parent:
+    // Assigning parent.location in a frame whose parent is hosted by another process navigates that parent:
     // the Location stands for the remote navigable, and the navigate request crosses to its process via the UI process.
     promiseTest(async () => {
         const httpServer = httpTestServer();
         const childHostname = uniqueLocalhostHostname("oop-parent-location-child");
-        const grandchildHostname = uniqueLocalhostHostname("oop-parent-location-grandchild");
 
         const markerUrl = new URL(
             await httpServer.createEcho("GET", "/oop-parent-location-marker", {
@@ -33,7 +32,7 @@
                 body: `<!DOCTYPE html><script>parent.location = ${JSON.stringify(secondChildUrl.href)};<\/script>`,
             })
         );
-        grandchildUrl.hostname = grandchildHostname;
+        // The grandchild has the origin of this page, which embeds its parent, so that it may navigate its parent.
 
         const firstChildUrl = new URL(
             await httpServer.createEcho("GET", "/oop-parent-location-first", {

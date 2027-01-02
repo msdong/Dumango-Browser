@@ -11,7 +11,8 @@
 
         const echo = async (path, options, hostname) => {
             const url = new URL(await httpServer.createEcho("GET", path, options));
-            url.hostname = hostname;
+            if (hostname)
+                url.hostname = hostname;
             return url;
         };
         const html = (body, headers = {}) => ({ status: 200, headers: { "Content-Type": "text/html", ...headers }, body });
@@ -42,7 +43,8 @@
                     <script>document.getElementById("navigate").click();<\/script>`,
                     sourceHeaders
                 ),
-                uniqueLocalhostHostname(`named-violation-source-${name}`)
+                // The source has the origin of this page, which embeds the sibling too, so that it may navigate the sibling.
+                null
             );
             const containerUrl = await echo(
                 `/named-violation-container-${name}-${runId}`,

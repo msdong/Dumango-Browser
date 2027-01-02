@@ -2,9 +2,9 @@
 <script src="../../include.js"></script>
 <script>
     // This page is not a secure context. A data: frame, whose opaque origin is not potentially trustworthy, sits in an
-    // iframe on a localhost name, which is, so the data: frame prohibits mixed security contexts. Its navigation of a
-    // sibling of that iframe, which another process hosts, to a URL that is not potentially trustworthy is blocked as
-    // mixed content, as it would be in the data: frame's own process.
+    // iframe on a localhost name, which is, so the data: frame prohibits mixed security contexts. Its navigation of an
+    // iframe in it, which another process hosts, to a URL that is not potentially trustworthy is blocked as mixed
+    // content, as it would be in the data: frame's own process.
     promiseTest(async () => {
         const httpServer = httpTestServer();
         const runId = uniqueID();
@@ -22,7 +22,11 @@
             return url;
         };
 
-        const targetFirstUrl = await echo(`/mixed-content-target-first-${runId}`, "<!DOCTYPE html>first", targetHostname);
+        const targetFirstUrl = await echo(
+            `/mixed-content-target-first-${runId}`,
+            "<!DOCTYPE html>first",
+            uniqueLocalhostHostname("mixed-content-target-first")
+        );
         const blockedUrl = await echo(
             `/mixed-content-blocked-${runId}`,
             `<!DOCTYPE html><script>top.postMessage("navigation to an insecure URL went through", "*");<\/script>`,
@@ -30,15 +34,24 @@
         );
         const allowedUrl = await echo(
             `/mixed-content-allowed-${runId}`,
-            `<!DOCTYPE html><script>top.postMessage("sibling navigated", "*");<\/script>`,
+            `<!DOCTYPE html><script>top.postMessage("iframe navigated", "*");<\/script>`,
             uniqueLocalhostHostname("mixed-content-allowed")
         );
         const sourceUrl = `data:text/html,${encodeURIComponent(`<!DOCTYPE html>
             <a id="blocked" target="target" href="${blockedUrl.href}">blocked</a>
             <a id="allowed" target="target" href="${allowedUrl.href}">allowed</a>
+            <iframe name="target" src="${targetFirstUrl.href}"></iframe>
             <script>
+                const target = document.querySelector("iframe");
                 addEventListener("message", () => document.getElementById("allowed").click());
-                document.getElementById("blocked").click();
+                target.onload = () => {
+                    // The first navigation the source starts loads either its document or an error page.
+                    target.onload = () => {
+                        target.onload = null;
+                        top.postMessage("loaded", "*");
+                    };
+                    document.getElementById("blocked").click();
+                };
             <\/script>`)}`;
         const secureFrameUrl = await echo(
             `/mixed-content-secure-frame-${runId}`,
@@ -46,30 +59,28 @@
             uniqueLocalhostHostname("mixed-content-secure-frame")
         );
 
-        const target = document.createElement("iframe");
-        target.name = "target";
-        target.src = targetFirstUrl;
-        document.body.appendChild(target);
-        await new Promise(resolve => (target.onload = resolve));
-
         const messages = [];
+        let resolveFirstNavigationLoaded;
+        const firstNavigationLoaded = new Promise(resolve => (resolveFirstNavigationLoaded = resolve));
         let resolveNavigated;
         const navigated = new Promise(resolve => (resolveNavigated = resolve));
         addEventListener("message", event => {
+            if (event.data === "loaded") {
+                resolveFirstNavigationLoaded();
+                return;
+            }
             messages.push(event.data);
-            if (event.data === "sibling navigated")
+            if (event.data === "iframe navigated")
                 resolveNavigated();
         });
 
-        // The first navigation the source starts loads either its document or an error page.
-        const firstNavigationLoaded = new Promise(resolve => target.addEventListener("load", resolve, { once: true }));
         const secureFrame = document.createElement("iframe");
         secureFrame.src = secureFrameUrl;
         document.body.appendChild(secureFrame);
         await firstNavigationLoaded;
         await timeout(0);
 
-        frames[1].frames[0].postMessage("navigate to the allowed URL", "*");
+        frames[0].frames[0].postMessage("navigate to the allowed URL", "*");
         await navigated;
 
         println(`this page is a secure context: ${isSecureContext}`);

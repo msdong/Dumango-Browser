@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <script src="../../include.js"></script>
 <script>
-    // An isolated iframe's form-action blocks a form it submits to a sibling that another process hosts. The process
+    // An iframe's form-action blocks a form it submits to a sibling that another process hosts. The process
     // fetching for the sibling finds the violation, and the source iframe sees it as a securitypolicyviolation event.
     promiseTest(async () => {
         const httpServer = httpTestServer();
@@ -16,7 +16,8 @@
                     body,
                 })
             );
-            url.hostname = hostname;
+            if (hostname)
+                url.hostname = hostname;
             return url;
         };
 
@@ -51,7 +52,8 @@
                 addEventListener("message", () => document.getElementById("allowed").click());
                 document.getElementById("blocked").submit();
             <\/script>`,
-            uniqueLocalhostHostname("form-action-source")
+            // The source has the origin of this page, so that it may navigate its sibling.
+            null
         );
 
         const target = document.createElement("iframe");

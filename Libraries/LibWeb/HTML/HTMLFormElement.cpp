@@ -227,6 +227,10 @@ WebIDL::ExceptionOr<void> HTMLFormElement::submit_form(GC::Ref<HTMLElement> subm
     if (cannot_navigate())
         return {};
 
+    // INTEROP: The events above could also have moved form into another document, whose sandbox counts as well.
+    if (has_flag(document().active_sandboxing_flag_set(), HTML::SandboxingFlagSet::SandboxedForms))
+        return {};
+
     // NB: The browser's password manager offers to save the password the user signs in with.
     form_document->page().did_submit_login_form(*this);
 

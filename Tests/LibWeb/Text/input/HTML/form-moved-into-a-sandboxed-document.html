@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // An event handler that runs during the submission can move the form into a document whose sandbox allows no forms.
+    // The form targets the frame of that document, the only one that a sandboxed document may navigate.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const createTarget = name => server.createEcho("GET", `/form-moved-into-a-sandboxed-document-${name}`, {
+            status: 200,
+            headers: { "Content-Type": "text/html", "Access-Control-Allow-Origin": "*" },
+            body: "",
+        });
+        const wasRequested = async url => {
+            try {
+                return (await fetch(server.recordedRequestHeadersURL(url))).ok;
+            } catch {
+                return false;
+            }
+        };
+
+        const submit = (name, action, sandbox) => {
+            const frame = document.createElement("iframe");
+            frame.name = name;
+            frame.sandbox = sandbox;
+            document.body.append(frame);
+            const form = document.createElement("form");
+            form.action = action;
+            form.target = name;
+            form.addEventListener("formdata", () => frame.contentDocument.body.append(form));
+            document.body.append(form);
+            form.requestSubmit();
+        };
+
+        const blocked = await createTarget("blocked");
+        const allowed = await createTarget("allowed");
+        submit("blocked", blocked, "allow-same-origin");
+        submit("allowed", allowed, "allow-same-origin allow-forms");
+
+        // The form submitted last is the one that arrives, so that the other one had its chance before.
+        while (!(await wasRequested(allowed))) {}
+        println(`submitted with allow-forms: true`);
+        println(`submitted without allow-forms: ${await wasRequested(blocked)}`);
+    });
+</script>

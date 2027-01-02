@@ -2659,11 +2659,14 @@ void CanonicalTraversable::finalize_a_cross_document_navigation(HistoryOperation
     // AD-HOC: Don't clear the name when leaving an initial about:blank in the same browsing context. A noopener popup's
     //         initial about:blank has an opaque origin, so its first navigation would always lose the name it was
     //         opened with.
+    // INTEROP: Clear the name whenever the navigation leaves the browsing context, also within an origin. Nothing that
+    //          names the old one may reach a document that Cross-Origin-Opener-Policy separates from it.
     auto& browsing_context = document->browsing_context();
+    auto const leaves_browsing_context = &browsing_context != &navigable->active_browsing_context();
     if (navigable->parent() == nullptr
         && !(browsing_context.is_auxiliary() && browsing_context.opener_browsing_context())
-        && document->origin() != navigable->active_document().origin()
-        && (!navigable->active_document().is_initial_about_blank() || &browsing_context != &navigable->active_browsing_context())) {
+        && (leaves_browsing_context
+            || (document->origin() != navigable->active_document().origin() && !navigable->active_document().is_initial_about_blank()))) {
         history_entry->document_state->navigable_target_name = {};
     }
 
@@ -2989,7 +2992,8 @@ void CanonicalTraversable::run_after_document_populated(ChangingNavigable& chang
     //    then set targetEntry's document state's navigable target name to the empty string.
     if (!changing_navigable.navigable().parent()
         && !(target_document.browsing_context().is_auxiliary() && target_document.browsing_context().opener_browsing_context())
-        && target_document.origin() != old_origin) {
+        && (target_document.origin() != old_origin || &target_document.browsing_context() != &changing_navigable.navigable().active_browsing_context())) {
+        // INTEROP: The name also goes when the traversal leaves the browsing context, as it does for a navigation.
         changing_navigable.clears_navigable_target_name = true;
     }
 

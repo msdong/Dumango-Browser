@@ -82,6 +82,7 @@
 #include <LibWeb/HTML/SessionHistoryEntry.h>
 #include <LibWeb/HTML/SourceSnapshotParams.h>
 #include <LibWeb/HTML/StructuredSerialize.h>
+#include <LibWeb/HTML/TopNavigationProtection.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/HTML/WindowProxy.h>
 #include <LibWeb/HTML/XMLSerializer.h>
@@ -2058,6 +2059,9 @@ GC::Ptr<Navigable> LocalNavigable::find_a_navigable_by_target_name(Utf16View nam
             // 1. If currentNavigable is not allowed by sandboxing to navigate navigable given sourceSnapshotParams, then optionally continue.
             if (!allowed_by_sandboxing_to_navigate(*navigable, source_snapshot_params))
                 continue;
+            // AD-HOC: Nor is a frame found that navigate() would refuse. See may_navigate_frame().
+            if (!may_navigate_frame(current_document, *this, *navigable))
+                continue;
 
             // 2. If navigable's target name is name, then return navigable.
             auto const& target_name = navigable->target_name();
@@ -2089,6 +2093,9 @@ GC::Ptr<Navigable> LocalNavigable::find_a_navigable_by_target_name(Utf16View nam
 
             // 2. If currentNavigable is not allowed by sandboxing to navigate navigable given sourceSnapshotParams, then optionally continue.
             if (!allowed_by_sandboxing_to_navigate(*navigable, source_snapshot_params))
+                continue;
+            // AD-HOC: Nor is a frame found that navigate() would refuse. See may_navigate_frame().
+            if (!may_navigate_frame(current_document, *this, *navigable))
                 continue;
 
             // 3. If navigable's target name is name, then return navigable.
@@ -2695,6 +2702,10 @@ static void create_navigation_params_by_fetching(
     request->set_redirect_mode(Fetch::Infrastructure::Request::RedirectMode::Manual);
     request->set_replaces_client_id(active_document.relevant_settings_object().id);
     request->set_mode(Fetch::Infrastructure::Request::Mode::Navigate);
+    // INTEROP: A navigable whose sandboxing gives its documents an opaque origin is none of the site's, so no service
+    //          worker of the site answers for it, as in other browsers.
+    if (has_flag(target_snapshot_params.sandboxing_flags, SandboxingFlagSet::SandboxedOrigin))
+        request->set_service_workers_mode(Fetch::Infrastructure::Request::ServiceWorkersMode::None);
     if (WebDriver::BiDi::network_events_enabled() || WebDriver::BiDi::network_configuration_enabled())
         WebDriver::BiDi::initialize_network_request(*request, navigable, navigation_id);
     request->set_referrer(document_state.request_referrer);
@@ -2718,7 +2729,7 @@ static void create_navigation_params_by_fetching(
         request->set_origin(URL::Origin::create_opaque());
 
         // 2. Set request's service-workers mode to "all".
-        request->set_service_workers_mode(Fetch::Infrastructure::Request::ServiceWorkersMode::All);
+        // NB: That is its default. It stays "none" for a sandboxed navigable, as set above.
 
         // 3. Set request's referrer to "no-referrer".
         request->set_referrer(Fetch::Infrastructure::Request::Referrer::NoReferrer);

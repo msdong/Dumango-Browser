@@ -51,6 +51,7 @@ public:
 private:
     explicit CacheStorage(GC::Ptr<HTML::EnvironmentSettingsObject>);
 
+    bool reject_without_storage_key(JS::Realm&, GC::Ref<WebIDL::Promise>) const;
     void ensure_loaded();
     void load_stored(Vector<Utf16String> const& names, Vector<Utf16String> const& values);
     // Reads what the names hold from the profile and takes it in. Returns whether all of it could be read.

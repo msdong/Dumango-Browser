@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const echo = (name, type, body) =>
+            server.createEcho("GET", `/sandboxed-frames-are-not-served/${name}`, {
+                status: 200,
+                headers: { "Content-Type": type },
+                body,
+            });
+
+        const worker = await echo(
+            "worker.js",
+            "text/javascript",
+            `onfetch = event => {
+                if (event.request.mode === "navigate")
+                    event.respondWith(new Response("<script>top.postMessage('service worker', '*')<\/script>", { headers: { "Content-Type": "text/html" } }));
+            };`
+        );
+        const frame = await echo("frame.html", "text/html", `<script>top.postMessage("network", "*")<\/script>`);
+        const page = await echo(
+            "page.html",
+            "text/html",
+            `<body><script>
+                (async () => {
+                    const registration = await navigator.serviceWorker.register(${JSON.stringify(worker)});
+                    await navigator.serviceWorker.ready;
+                    onmessage = ({ data }) => {
+                        const iframe = document.createElement("iframe");
+                        if (data !== null)
+                            iframe.sandbox = data;
+                        iframe.src = ${JSON.stringify(frame)};
+                        document.body.append(iframe);
+                    };
+                    top.postMessage("ready", "*");
+                })().catch(error => top.postMessage(String(error), "*"));
+            <\/script>`
+        );
+
+        const nextMessage = () => new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
+        const ready = nextMessage();
+        const iframe = document.createElement("iframe");
+        iframe.src = page;
+        document.body.append(iframe);
+        println(await ready);
+
+        for (const sandbox of [null, "allow-scripts allow-same-origin", "allow-scripts"]) {
+            const answer = nextMessage();
+            iframe.contentWindow.postMessage(sandbox, "*");
+            println(`${sandbox === null ? "no sandbox" : sandbox}: ${await answer}`);
+        }
+    });
+</script>

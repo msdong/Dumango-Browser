@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <script src="../../include.js"></script>
 <script>
-    // An isolated iframe navigates a sibling that another process hosts to a response whose policy forbids framing.
+    // An iframe navigates a sibling that another process hosts to a response whose policy forbids framing.
     // The sibling's process reports the violation without the source's settings object, and the response does not
     // load as a document.
     promiseTest(async () => {
@@ -17,7 +17,8 @@
                     body,
                 })
             );
-            url.hostname = hostname;
+            if (hostname)
+                url.hostname = hostname;
             return url;
         };
 
@@ -33,7 +34,8 @@
             {},
             `<!DOCTYPE html><a id="link" target="target" href="${forbiddenUrl.href}">link</a>
             <script>document.getElementById("link").click();<\/script>`,
-            uniqueLocalhostHostname("frame-ancestors-source")
+            // The source has the origin of this page, so that it may navigate its sibling.
+            null
         );
 
         const target = document.createElement("iframe");
