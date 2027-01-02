@@ -31,6 +31,9 @@ Dumango is based on Ladybird at commit `d64468a0f67`.
   245 ms and that of heise after 251 ms instead of 276 ms.
 - A page whose content arrives right after an empty first picture is shown at once, instead of up to a quarter of a second
   later. What has arrived is also shown if the connection then stalls; until now it stayed invisible until more data came.
+- Long lists in several columns, such as the references of a Wikipedia article, are laid out on all processor cores
+  instead of one.
+- Noting the time of the first content no longer looks at the same surrounding elements again for every piece of text.
 
 ## 2026.49.20 – 2027-01-02
 

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<style>
+    body { font: 16px/20px SerenitySans; margin: 0; width: 760px; }
+    .columns { columns: 3; column-gap: 20px; }
+    ol { margin: 10px 0; padding-left: 30px; }
+    .avoid li { break-inside: avoid; }
+    li { margin: 3px 0; orphans: 2; widows: 2; }
+</style>
+<script src="../include.js"></script>
+<div id="lists"></div>
+<script>
+    const text = "Some words that fill a number of lines in a narrow column and wrap where they have to ";
+    const kinds = {
+        plain: () => text,
+        short: () => "Short",
+        nested: i => `<div style="padding: 5px">${text}</div><p>Second block ${i}</p>`,
+        margins: i => `<div style="margin-top: ${i % 7 - 9}px">${text}</div><div style="margin: 15px 0 -4px">End</div>`,
+        list: () => `<ul><li>One</li><li>${text}</li></ul>`,
+        float: () => `<span style="float: left; width: 40px; height: 50px"></span>${text}`,
+        own: () => `<div style="overflow: hidden; height: 47px">${text}</div>`,
+        columns: () => `<div style="columns: 2">${text}</div>`,
+        empty: () => "",
+        image: () => `<span style="display: inline-block; width: 30px; height: 70px"></span>${text}`,
+        positioned: () => `<div style="position: relative; top: 4px">${text}<b style="position: absolute; top: 0; right: 0">x</b></div>`,
+    };
+
+    // Every kind of item among plain ones, so that most items are laid out apart from the ones around them.
+    function listOf(kind, styleOfItem = () => "") {
+        let html = "";
+        for (let i = 0; i < 60; ++i)
+            html += `<li style="${styleOfItem(i)}">${kinds[i % 3 === 1 ? kind : "plain"](i)}</li>`;
+        return `<ol>${html}</ol>`;
+    }
+
+    function report(name, className, html) {
+        const container = document.createElement("div");
+        container.className = `columns ${className}`;
+        container.innerHTML = html;
+        lists.replaceChildren(container);
+        const origin = container.getBoundingClientRect();
+        let hash = 0;
+        let fragments = 0;
+        for (const element of container.querySelectorAll("*")) {
+            for (const rect of element.getClientRects()) {
+                ++fragments;
+                for (const value of [rect.x - origin.x, rect.y - origin.y, rect.width, rect.height])
+                    hash = (Math.imul(hash, 31) + Math.round(value * 64)) | 0;
+            }
+        }
+        println(`${name}${className && ` (${className})`}: height ${origin.height}, ${fragments} fragments, ${hash}`);
+    }
+
+    test(() => {
+        for (const className of ["", "avoid"]) {
+            for (const kind in kinds)
+                report(kind, className, listOf(kind));
+            report("two lists", className, listOf("nested") + listOf("short"));
+            report("forced break before an item", className, listOf("nested", i => i === 40 ? "break-before: column" : ""));
+            report("forced break after an item", className, listOf("plain", i => i === 25 ? "break-after: column" : ""));
+            report("forced break inside an item", className, listOf("plain").replace(/(.{1500}<li style="">)/, `$1<div>a</div><div style="break-before: column">b</div>`));
+            report("breaks avoided between items", className, listOf("plain", i => i % 10 === 5 ? "break-before: avoid" : ""));
+            report("items without columns to break in", className, `<div style="contain: size; height: 900px">${listOf("nested")}</div>`);
+            report("float before the items", className, `<div style="float: left; width: 60px; height: 400px"></div>${listOf("plain")}`);
+            report("clearance", className, listOf("float", i => i % 4 === 2 ? "clear: both" : ""));
+        }
+    });
+</script>

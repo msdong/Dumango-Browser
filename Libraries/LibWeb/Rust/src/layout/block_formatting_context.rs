@@ -947,6 +947,8 @@ struct OutcomeOfChildLaidOutAhead {
     margins_left_by_contents: BlockMarginState,
     depends_on_percentage_block_size: bool,
     outgoing_outside_marker_line: Option<OutsideMarkerLine>,
+    has_unbreakable_lines: bool,
+    breaks_inside: bool,
 }
 
 /// An in-flow child to lay out ahead of the walk over its siblings, with what its layout reads from outside its subtree
@@ -960,6 +962,28 @@ struct InFlowChildJob {
     containing_block_inline_position_in_root: CssPixels,
     key: in_flow_block_cache::InFlowBlockKey,
     validity: fc_run_cache::FcRunCacheValidity,
+    /// How the child breaks, where the walk measures the contents of a multicol container.
+    breaks_in_column: Option<BreaksInsideColumnChild>,
+}
+
+/// What decides where an in-flow child of a column may break, besides its contents.
+#[derive(Clone, Copy)]
+struct BreaksInsideColumnChild {
+    honors_forced_breaks: bool,
+    suppresses_fragmentation_inside: bool,
+    suppresses_unforced_breaks_inside: bool,
+}
+
+/// What an in-flow child laid out ahead found out for the column it goes in, which is as tall as its contents need.
+/// Positions are relative to the block start of the child's border box.
+struct ColumnFindingsOfChildLaidOutAhead {
+    has_unbreakable_lines: bool,
+    tallest_unbreakable_block_size: CssPixels,
+    content_block_end: CssPixels,
+    pending_nested_lines_block_end: Option<CssPixels>,
+    block_size_that_stays_unbroken: CssPixels,
+    /// The layouts of boxes inside the child.
+    box_layouts: HashMap<u32, std::sync::Arc<fragmentation::ColumnBoxLayout>>,
 }
 
 /// What laying out an in-flow child ahead of the walk over its siblings leaves for that walk, as if no float were
@@ -969,6 +993,7 @@ struct InFlowChildLaidOutAhead {
     entry: in_flow_block_cache::InFlowBlockEntry,
     root: fragment_tree::RunRootFragment,
     host_findings: Option<Box<run_state::HostFindings>>,
+    column_findings: Option<ColumnFindingsOfChildLaidOutAhead>,
 }
 
 /// A child to lay out ahead of the walk over its siblings.
@@ -1009,7 +1034,18 @@ fn lay_out_in_flow_child_ahead(pass: LayoutPass<'_>, job: InFlowChildJob) -> Opt
         containing_block_inline_position_in_root,
         key,
         validity,
+        breaks_in_column,
     } = job;
+    let column = breaks_in_column.map(|breaks| fragmentation::FragmentainerSpace {
+        block_size: None,
+        honors_forced_breaks: breaks.honors_forced_breaks,
+        incoming: None,
+        inline_items: Default::default(),
+        box_layouts: Default::default(),
+        keeps_box_layouts: true,
+        early_break_before: None,
+        allows_early_break_requests: false,
+    });
     let treat_block_axis_percentage_insets_as_auto_beyond_root =
         key.treat_block_axis_percentage_insets_as_auto_beyond_root;
     let fragments = fragment_tree::RunFragmentBuilder::new(&pass, child, Some(block_container.node));
@@ -1026,9 +1062,11 @@ fn lay_out_in_flow_child_ahead(pass: LayoutPass<'_>, job: InFlowChildJob) -> Opt
                 pass,
                 formatting_context::RunMode::Commit { devtools: false },
                 treat_block_axis_percentage_insets_as_auto_beyond_root,
-                None,
+                column.as_ref(),
             );
             let flow = BlockFormattingContext::new(&run, root_cells, None, None);
+            // NB: The walk takes what a column child leaves only where content comes before the child in the column.
+            flow.fragmentainer_has_content.set(column.is_some());
             flow.block_offset_of_current_block_container
                 .set(Some(CssPixels::default()));
             let containing_block_position_in_root = FfiCssPixelPoint {
@@ -1041,6 +1079,7 @@ fn lay_out_in_flow_child_ahead(pass: LayoutPass<'_>, job: InFlowChildJob) -> Opt
                 block_container,
                 input,
                 containing_block_position_in_root,
+                breaks_in_column,
             );
             let fragments = run.fragments.expect(
                 "a child is laid out ahead of the walk over its siblings only where that walk builds fragments",
@@ -1060,6 +1099,10 @@ fn lay_out_in_flow_child_ahead(pass: LayoutPass<'_>, job: InFlowChildJob) -> Opt
                 outcome.content_offset,
                 containing_block_position_in_root,
             );
+            let mut column_findings = None;
+            if let Some(column) = &column {
+                column_findings = Some(flow.column_findings_of_child_laid_out_ahead(child, &outcome, column)?);
+            }
             let root = fragments.take_run_contents(&run.pass).into_run_root_fragment(
                 &run.pass,
                 outcome.geometry,
@@ -1096,6 +1139,7 @@ fn lay_out_in_flow_child_ahead(pass: LayoutPass<'_>, job: InFlowChildJob) -> Opt
                 entry,
                 root,
                 host_findings: state.take_host_findings(),
+                column_findings,
             })
         },
     )
@@ -5190,6 +5234,7 @@ impl<'pass> BlockFormattingContext<'pass> {
         block_container: BlockContainer,
         input: LayoutInput,
         containing_block_position_in_root: FfiCssPixelPoint,
+        breaks_in_column: Option<BreaksInsideColumnChild>,
     ) -> OutcomeOfChildLaidOutAhead {
         let cells_of_child = Cell::new(used_values::cells_before_sizing(
             &self.run.pass,
@@ -5218,7 +5263,13 @@ impl<'pass> BlockFormattingContext<'pass> {
             block_container,
             input,
             containing_block_position_in_root,
-            BlockLevelBoxLayoutPrelude::default(),
+            BlockLevelBoxLayoutPrelude {
+                suppresses_fragmentation_inside: breaks_in_column
+                    .is_some_and(|breaks| breaks.suppresses_fragmentation_inside),
+                suppresses_unforced_breaks_inside: breaks_in_column
+                    .is_some_and(|breaks| breaks.suppresses_unforced_breaks_inside),
+                ..BlockLevelBoxLayoutPrelude::default()
+            },
         );
         OutcomeOfChildLaidOutAhead {
             geometry: unplaced.child_to_place.geometry,
@@ -5232,7 +5283,51 @@ impl<'pass> BlockFormattingContext<'pass> {
                 .with_own_top_margin_group(unplaced.own_top_margin_group_of_contents),
             depends_on_percentage_block_size: unplaced.depends_on_percentage_block_size,
             outgoing_outside_marker_line: self.outside_marker_line.get(),
+            has_unbreakable_lines: unplaced.has_unbreakable_lines,
+            breaks_inside: unplaced.broken_token_of_box.is_some(),
         }
+    }
+
+    /// What `child`, the only child of this flow, found out for the column it goes in, unless it needs the column
+    /// itself: where it breaks, or where floats or negative margins take its contents out of its box.
+    fn column_findings_of_child_laid_out_ahead(
+        &self,
+        child: Node,
+        outcome: &OutcomeOfChildLaidOutAhead,
+        column: &fragmentation::FragmentainerSpace,
+    ) -> Option<ColumnFindingsOfChildLaidOutAhead> {
+        let found = self.run.state.fragmentainer_outcome().take();
+        if outcome.breaks_inside
+            || found.outgoing.is_some()
+            || found.needs_early_break_before.is_some()
+            || found.violates_break_avoidance
+            || found.overflows
+            || self.has_floating_boxes()
+        {
+            return None;
+        }
+        let border_box_block_size = outcome.cells.border_box_block_size(false);
+        let border_box_block_start = self.block_offset_adjustment_from_pending_ancestor_block_start_margins(child)
+            + outcome.content_offset.y
+            - outcome.cells.border_box_top(false);
+        if border_box_block_start < CssPixels::default() {
+            return None;
+        }
+        Some(ColumnFindingsOfChildLaidOutAhead {
+            has_unbreakable_lines: outcome.has_unbreakable_lines,
+            tallest_unbreakable_block_size: found.tallest_unbreakable_block_size,
+            content_block_end: found.content_block_end - border_box_block_start,
+            pending_nested_lines_block_end: found
+                .pending_nested_lines_block_end
+                .map(|block_end| block_end - border_box_block_start),
+            block_size_that_stays_unbroken: self
+                .lowest_column_content_block_end_in_root
+                .get()
+                .map_or(border_box_block_size, |block_end| {
+                    (block_end - border_box_block_start).max(border_box_block_size)
+                }),
+            box_layouts: column.box_layouts.take(),
+        })
     }
 
     /// Resolves the block size of a block-level box where it follows without laying out its contents, and returns
@@ -6071,10 +6166,14 @@ impl<'pass> BlockFormattingContext<'pass> {
     ) -> Option<ChildJobAhead> {
         let pass = &self.run.pass;
         let facts = self.facts(child);
+        let column = self.run.fragmentainer.filter(|column| column.keeps_box_layouts);
         if facts.is_box()
             && !facts.is_floating_or_absolutely_positioned()
             && !facts.is_list_item_marker_box()
-            && self.in_flow_child_depends_only_on_its_key_and_floats(child, block_container.node, None)
+            && (self.in_flow_child_depends_only_on_its_key_and_floats(child, block_container.node, None)
+                || (column.is_some()
+                    && self.allows_unforced_breaks()
+                    && self.in_flow_child_reads_only_its_key_and_floats_in_any_run(child, block_container.node, None)))
         {
             // A child laid out ahead of the walk is laid out in a flow of its own, from the block start of the run's
             // root, where it may leave out quirky margins that its place in the walk keeps.
@@ -6086,9 +6185,18 @@ impl<'pass> BlockFormattingContext<'pass> {
                 NodeFacts::new(pass, self.run.box_).ignores_quirky_margins_at_its_edges(),
             );
             let validity = fc_run_cache::run_root_validity(pass, child);
-            if self.stored_in_flow_layout_of(child, validity, &key).is_some() {
+            if column.is_none() && self.stored_in_flow_layout_of(child, validity, &key).is_some() {
                 return None;
             }
+            let breaks_in_column = column.map(|column| {
+                let suppresses_fragmentation_inside = facts.node_has_size_containment();
+                BreaksInsideColumnChild {
+                    honors_forced_breaks: column.honors_forced_breaks,
+                    suppresses_fragmentation_inside,
+                    suppresses_unforced_breaks_inside: !suppresses_fragmentation_inside
+                        && fragmentation::avoids_column_break_inside(self.style(child).break_inside()),
+                }
+            });
             return Some(ChildJobAhead::InFlow(Box::new(InFlowChildJob {
                 child,
                 run_root: self.run.box_,
@@ -6098,7 +6206,12 @@ impl<'pass> BlockFormattingContext<'pass> {
                 containing_block_inline_position_in_root: containing_block_position_in_root.x,
                 key,
                 validity,
+                breaks_in_column,
             })));
+        }
+        // NB: A column finds out from the layout of such a child where it may break.
+        if column.is_some() && self.allows_unforced_breaks() {
+            return None;
         }
         let shape =
             self.run_shape_of_child_ahead(child, block_container, child_input, containing_block_position_in_root)?;
@@ -6262,13 +6375,16 @@ impl<'pass> BlockFormattingContext<'pass> {
             }
             laid_out_ahead.remove(&node.slot_index())?
         };
-        if !self.child_laid_out_ahead_stands(node, &laid_out_ahead, containing_block_position_in_root) {
+        if !self.child_laid_out_ahead_stands(node, &laid_out_ahead, containing_block_position_in_root)
+            || (laid_out_ahead.column_findings.is_some() && !self.column_takes_children_laid_out_ahead())
+        {
             return None;
         }
         let InFlowChildLaidOutAhead {
             mut entry,
             root,
             host_findings,
+            column_findings,
             ..
         } = laid_out_ahead;
         let margins_before_box = self.margin_state().margins_since_reset;
@@ -6298,20 +6414,45 @@ impl<'pass> BlockFormattingContext<'pass> {
             == abspos_containing_block_info_contributions_received
             && self.run.pass.host_findings_noted_so_far() == host_findings_noted_so_far
             && let Some(placed) = reused.placed.as_ref().filter(|placed| !placed.exports_payloads)
-            && let Some(store) = self.run.pass.in_flow_block_cache_store()
         {
             entry.fragment_identity = placed.fragment.identity;
             entry.floats_read_by_contents.margins_before_box = margins_before_box;
             entry.floats_read_by_contents.stored_in_open_top_margin_group = in_open_top_margin_group;
             entry.floats_read_by_contents.introduced_clearance = reused.introduced_clearance;
-            let committed_identity = self
-                .run
-                .pass
-                .arena()
-                .with_current_committed_fragment(node, |fragment| fragment.identity);
-            store.store(node.slot_index(), entry, committed_identity);
+            if let Some(findings) = &column_findings {
+                if let Some(column) = self.run.fragmentainer.as_ref() {
+                    column.box_layouts.keep(
+                        node,
+                        fragmentation::ColumnBoxLayout {
+                            entry: std::sync::Arc::new(entry),
+                            fragment: placed.fragment.clone(),
+                            block_size_that_stays_unbroken: findings.block_size_that_stays_unbroken,
+                        },
+                    );
+                }
+            } else if let Some(store) = self.run.pass.in_flow_block_cache_store() {
+                let committed_identity = self
+                    .run
+                    .pass
+                    .arena()
+                    .with_current_committed_fragment(node, |fragment| fragment.identity);
+                store.store(node.slot_index(), entry, committed_identity);
+            }
+        }
+        let has_unbreakable_lines = column_findings
+            .as_ref()
+            .is_some_and(|findings| findings.has_unbreakable_lines);
+        if let Some(findings) = column_findings {
+            self.note_column_findings_of_child_laid_out_ahead(
+                containing_block_position_in_root.y
+                    + self.block_offset_adjustment_from_pending_ancestor_block_start_margins(block_container.node)
+                    + reused.content_offset.y
+                    - self.metrics_of(sized_child).border_box_top(false),
+                findings,
+            );
         }
         Some(LaidOutBlockLevelBox {
+            has_unbreakable_lines,
             content_offset: Some(reused.content_offset),
             margin_box_block_end: Some(reused.margin_box_block_end),
             collapses_through: reused.collapses_through,
@@ -6321,6 +6462,33 @@ impl<'pass> BlockFormattingContext<'pass> {
                 fragment_facts,
             )
         })
+    }
+
+    /// Whether the column this flow measures takes a child as a flow of its own lays it out after other content: with
+    /// its block-start margin, and nothing before it that a break inside the child would have to be traded for.
+    fn column_takes_children_laid_out_ahead(&self) -> bool {
+        self.allows_unforced_breaks()
+            && self.fragmentainer_has_content.get()
+            && !self.discard_block_start_margin_of_next_child.get()
+            && self.break_before_child_is_avoided.get().is_none()
+            && !self.margin_state().has_open_top_margin_group()
+    }
+
+    fn note_column_findings_of_child_laid_out_ahead(
+        &self,
+        border_box_block_start_in_root: CssPixels,
+        findings: ColumnFindingsOfChildLaidOutAhead,
+    ) {
+        let Some(column) = self.run.fragmentainer.as_ref() else {
+            return;
+        };
+        column.note_unbreakable_block_size(findings.tallest_unbreakable_block_size);
+        column.note_content_block_end(border_box_block_start_in_root + findings.content_block_end);
+        if let Some(block_end) = findings.pending_nested_lines_block_end {
+            column.note_pending_nested_lines_block_end(border_box_block_start_in_root + block_end);
+        }
+        self.note_column_content_block_end(border_box_block_start_in_root + findings.block_size_that_stays_unbroken);
+        column.box_layouts.keep_all(findings.box_layouts);
     }
 
     fn layout_block_level_children(
@@ -6364,7 +6532,11 @@ impl<'pass> BlockFormattingContext<'pass> {
         if block_container.node == self.run.box_ {
             self.root_flow_children.borrow_mut().clear();
         }
-        let mut lays_out_children_ahead = fragmentainer.is_none();
+        // NB: Only the pass that measures the contents of a multicol container lays out all of them afresh, and only up
+        //     to the first forced break. A discarded run lays them out one by one, which checks the ones laid out ahead.
+        let mut lays_out_children_ahead = fragmentainer.as_ref().is_none_or(|column| {
+            column.keeps_box_layouts && column.incoming.is_none() && !self.run.pass.is_discarded_run()
+        });
         let mut summary = ChildrenSummary::default();
         let mut deferred_floats = Vec::new();
         if let Some(state) = fragmentation_state.as_mut() {
@@ -6399,6 +6571,7 @@ impl<'pass> BlockFormattingContext<'pass> {
             //     again, so they go one by one until neither holds.
             if lays_out_children_ahead
                 && self.outside_marker_line.get().is_none()
+                && (fragmentainer.is_none() || self.column_takes_children_laid_out_ahead())
                 && !self.float_reaches_below(
                     block_container.node,
                     self.flow_position(),

@@ -234,18 +234,27 @@ pub(super) struct ColumnBoxLayout {
 
 #[derive(Default)]
 pub(crate) struct ColumnBoxLayouts {
-    layouts_by_slot: RefCell<HashMap<u32, Rc<ColumnBoxLayout>>>,
+    layouts_by_slot: RefCell<HashMap<u32, std::sync::Arc<ColumnBoxLayout>>>,
 }
 
 impl ColumnBoxLayouts {
     pub(super) fn keep(&self, node: Node, layout: ColumnBoxLayout) {
         self.layouts_by_slot
             .borrow_mut()
-            .insert(node.slot_index(), Rc::new(layout));
+            .insert(node.slot_index(), std::sync::Arc::new(layout));
     }
 
-    pub(super) fn layout_of(&self, node: Node) -> Option<Rc<ColumnBoxLayout>> {
+    pub(super) fn layout_of(&self, node: Node) -> Option<std::sync::Arc<ColumnBoxLayout>> {
         self.layouts_by_slot.borrow().get(&node.slot_index()).cloned()
+    }
+
+    /// Takes out the layouts kept so far, for a run on another thread to keep.
+    pub(super) fn take(&self) -> HashMap<u32, std::sync::Arc<ColumnBoxLayout>> {
+        self.layouts_by_slot.take()
+    }
+
+    pub(super) fn keep_all(&self, layouts: HashMap<u32, std::sync::Arc<ColumnBoxLayout>>) {
+        self.layouts_by_slot.borrow_mut().extend(layouts);
     }
 }
 

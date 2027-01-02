@@ -1,0 +1,38 @@
+plain: height 1667, 63 fragments, 1589555776
+short: height 1280, 64 fragments, 703447872
+nested: height 2207, 105 fragments, 1499999552
+margins: height 1836, 104 fragments, -1142661504
+list: height 1958, 126 fragments, 729220288
+float: height 1807, 83 fragments, -585248192
+own: height 1459, 83 fragments, -1385724736
+columns: height 1807, 83 fragments, -778454464
+empty: height 1280, 64 fragments, 703447872
+image: height 2042, 84 fragments, -1738199744
+positioned: height 1667, 103 fragments, -507476672
+two lists: height 3474, 167 fragments, 1055016384
+forced break before an item: height 2223, 103 fragments, 1295119040
+forced break after an item: height 2165, 63 fragments, 1632987072
+forced break inside an item: height 1886, 67 fragments, -429596032
+breaks avoided between items: height 1667, 63 fragments, 1589555776
+items without columns to break in: height 2189, 102 fragments, -1738847424
+float before the items: height 1700, 65 fragments, -1267303744
+clearance: height 1807, 83 fragments, -585248192
+plain (avoid): height 1667, 63 fragments, 1589555776
+short (avoid): height 1297, 63 fragments, -812809664
+nested (avoid): height 2210, 103 fragments, -491261440
+margins (avoid): height 1846, 103 fragments, -1244688512
+list (avoid): height 1968, 123 fragments, 2032366016
+float (avoid): height 1807, 83 fragments, -585248192
+own (avoid): height 1459, 83 fragments, -1385724736
+columns (avoid): height 1807, 83 fragments, -778454464
+empty (avoid): height 1297, 63 fragments, -812809664
+image (avoid): height 2052, 83 fragments, -676835264
+positioned (avoid): height 1667, 103 fragments, -507476672
+two lists (avoid): height 3496, 164 fragments, -1189415424
+forced break before an item (avoid): height 2223, 103 fragments, 1295119040
+forced break after an item (avoid): height 2165, 63 fragments, 1632987072
+forced break inside an item (avoid): height 1906, 66 fragments, -1697446144
+breaks avoided between items (avoid): height 1667, 63 fragments, 1589555776
+items without columns to break in (avoid): height 2189, 102 fragments, -1738847424
+float before the items (avoid): height 1740, 64 fragments, -1544590592
+clearance (avoid): height 1807, 83 fragments, -585248192
