@@ -39,10 +39,15 @@ asyncTest(async done => {
     const url = await server.createEcho("GET", "/image-that-fails-first.png", options);
     const failed = new Image();
     await new Promise(resolve => { failed.onerror = resolve; failed.src = url; });
-    const entries = () => performance.getEntriesByName(url).length;
-    const before = entries();
+    // The entry of a fetch may arrive after the error event.
+    async function fetchesHaveReached(count) {
+        for (let i = 0; i < 300 && performance.getEntriesByName(url).length < count; ++i)
+            await new Promise(resolve => setTimeout(resolve, 10));
+        return performance.getEntriesByName(url).length >= count;
+    }
+    await fetchesHaveReached(1);
     await new Promise(resolve => { failed.onerror = resolve; failed.src = url; });
-    println(`failed source is fetched again: ${entries() > before}`);
+    println(`failed source is fetched again: ${await fetchesHaveReached(2)}`);
     done();
 });
 </script>
