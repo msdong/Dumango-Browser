@@ -67,6 +67,14 @@ ConnectionFromUI::ConnectionFromUI(NonnullOwnPtr<IPC::Transport> transport)
 
 ConnectionFromUI::~ConnectionFromUI()
 {
+    detach();
+}
+
+void ConnectionFromUI::detach()
+{
+    if (s_the != this)
+        return;
+    Application::the().on_secrets_lock_changed = nullptr;
     WebView::ApplicationWebUI::set_callbacks({});
     Application::settings().on_persist = nullptr;
     auto& browser_process = Application::the().browser_process();

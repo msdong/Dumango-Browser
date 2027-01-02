@@ -199,5 +199,8 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         application->location_source_changed();
     }
 
-    return application->execute();
+    auto exit_status = application->execute();
+    if (connection)
+        connection->detach();
+    return exit_status;
 }

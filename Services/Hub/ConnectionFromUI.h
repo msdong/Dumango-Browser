@@ -28,6 +28,10 @@ public:
 
     static ConnectionFromUI* the();
 
+    // Lets go of the Hub. Where the UI and the Hub share a process, messages that no event loop handles anymore can keep
+    // the connection alive for longer than the Hub, so this must come before the Hub ends.
+    void detach();
+
     static Vector<DownloadState> downloads();
 
     // The ID that the UI gave an input event, from the browser data of the event. Input the UI didn't send has none,

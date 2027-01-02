@@ -1254,6 +1254,8 @@ Application::~Application()
             m_hub_connection->transport().close();
         m_hub_connection = nullptr;
 #ifndef LADYBIRD_HUB_IN_OWN_PROCESS
+        if (m_connection_from_ui)
+            m_connection_from_ui->detach();
         m_connection_from_ui = nullptr;
         if (m_hub)
             m_hub->detach_from_host();
