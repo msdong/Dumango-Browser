@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // A document of a blob: URL has the policy of the document that navigated to it. It still has it after a traversal
+    // back to it from a document without that policy.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const image = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')}`;
+        const echo = (name, body, headers = {}) =>
+            server.createEcho("GET", `/history-traversal-to-a-blob-document-${name}`, {
+                status: 200,
+                headers: { "Content-Type": "text/html", "Cache-Control": "no-store", ...headers },
+                body,
+            });
+
+        const back = await echo("back", `<body onload="setTimeout(() => history.back(), 0)">`);
+        const start = await echo(
+            "start",
+            `<script>
+                const blob = new Blob([${JSON.stringify(`<body><script>
+                    addEventListener("unload", () => {});
+                    const image = new Image();
+                    image.onload = () => opener.postMessage("loaded", "*");
+                    image.onerror = () => opener.postMessage("blocked", "*");
+                    image.src = ${JSON.stringify(image)};
+                <\/script>`).replaceAll("</", "<\\/")}], { type: "text/html" });
+                onload = () => setTimeout(() => { location = URL.createObjectURL(blob); }, 0);
+            <\/script>`,
+            { "Content-Security-Policy": "img-src 'none'" }
+        );
+
+        const nextMessage = () => new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
+        const first = nextMessage();
+        const popup = window.open(start);
+        println(`navigated to: ${await first}`);
+
+        const second = nextMessage();
+        popup.location = back;
+        println(`traversed back to: ${await second}`);
+        popup.close();
+    });
+</script>

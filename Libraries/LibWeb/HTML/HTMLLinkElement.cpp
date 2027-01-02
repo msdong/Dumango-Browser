@@ -1592,8 +1592,9 @@ void HTMLLinkElement::process_stylesheet_resource(bool success, Fetch::Infrastru
                                 return;
                             }
 
-                            // NB: The sheet records its referrer policy as it is created, before its imports start to load.
-                            auto sheet = CSS::StyleSheetState::create(parsed.native_rules(), loaded_document.ptr(), {}, location, referrer_policy);
+                            // NB: The sheet records its referrer policy and its origin-clean flag as it is created, before its
+                            //     imports start to load.
+                            auto sheet = CSS::StyleSheetState::create(parsed.native_rules(), loaded_document.ptr(), {}, location, referrer_policy, nullptr, origin_clean == CSS::StyleScope::OriginClean::Yes);
                             if (base_url != location)
                                 sheet->set_base_url(move(base_url));
                             link->associate_style_sheet(*sheet, origin_clean);

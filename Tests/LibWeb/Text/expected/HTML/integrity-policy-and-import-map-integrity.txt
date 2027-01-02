@@ -1,0 +1,40 @@
+no policy, no import map:
+  import(): loaded
+  script: loaded
+  script with integrity: loaded
+  style sheet: loaded
+  style sheet with integrity: loaded
+no policy, right integrity:
+  import(): loaded
+no policy, wrong integrity:
+  import(): blocked
+blocked-destinations=(script), no import map:
+  import(): blocked
+  script: blocked
+  script with integrity: loaded
+  style sheet: loaded
+  style sheet with integrity: loaded
+blocked-destinations=(script), right integrity:
+  import(): loaded
+blocked-destinations=(script), wrong integrity:
+  import(): blocked
+blocked-destinations=(script style), sources=(inline), no import map:
+  import(): blocked
+  script: blocked
+  script with integrity: loaded
+  style sheet: blocked
+  style sheet with integrity: loaded
+blocked-destinations=(script style), sources=(inline), right integrity:
+  import(): loaded
+blocked-destinations=(script style), sources=(inline), wrong integrity:
+  import(): blocked
+blocked-destinations=(script), sources=(other), no import map:
+  import(): loaded
+  script: loaded
+  script with integrity: loaded
+  style sheet: loaded
+  style sheet with integrity: loaded
+blocked-destinations=(script), sources=(other), right integrity:
+  import(): loaded
+blocked-destinations=(script), sources=(other), wrong integrity:
+  import(): blocked

@@ -21,6 +21,10 @@ struct SerializedPolicyContainer {
     bool force_load_at_top { false };
     UpgradeInsecureRequests::InsecureRequestsPolicy insecure_requests_policy { UpgradeInsecureRequests::InsecureRequestsPolicy::DoNotUpgrade };
     UpgradeInsecureRequests::UpgradeInsecureNavigationsSet upgrade_insecure_navigations_set {};
+
+    // The blocked destinations of the integrity policy.
+    bool integrity_policy_blocks_scripts { false };
+    bool integrity_policy_blocks_styles { false };
 };
 
 }

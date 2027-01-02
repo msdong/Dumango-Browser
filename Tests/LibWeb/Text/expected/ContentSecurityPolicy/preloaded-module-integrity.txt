@@ -1,0 +1,5 @@
+byte-order-mark-counts-for-the-integrity: loaded
+preloaded-but-not-allowed-itself: blocked
+preloaded-without-the-integrity-it-does-not-match: blocked
+preloaded-without-the-integrity-it-matches: loaded
+ran: mark, same

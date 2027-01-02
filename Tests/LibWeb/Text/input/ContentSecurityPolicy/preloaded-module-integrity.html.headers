@@ -1,0 +1,1 @@
+Content-Security-Policy: script-src 'strict-dynamic' 'nonce-t' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-aWSfWsuQmFxu6TLSHeXA6jbdnn4CX6unXRsdWKjjaYc=' 'sha256-6fS+YqCe/JnJNuusoEZi/zPKfcikLT2TDysR3vQ1VQQ='

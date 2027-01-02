@@ -21,8 +21,13 @@ struct IntegrityPolicy {
     Vector<Fetch::Infrastructure::Request::Destination> blocked_destinations;
     Vector<Utf16String> endpoints;
 
+    static IntegrityPolicy create_blocking(bool scripts, bool styles);
+
     bool is_empty() const { return sources.is_empty() && blocked_destinations.is_empty() && endpoints.is_empty(); }
 };
+
+// https://w3c.github.io/webappsec-subresource-integrity/#parse-integrity-policy-headers
+void parse_integrity_policy_headers(HTTP::HeaderList const&, HTML::PolicyContainer&);
 
 // https://w3c.github.io/webappsec-subresource-integrity/#should-request-be-blocked-by-integrity-policy
 ContentSecurityPolicy::Directives::Directive::Result should_request_be_blocked_by_integrity_policy(NonnullRefPtr<Fetch::Infrastructure::Request>);

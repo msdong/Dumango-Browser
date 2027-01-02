@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // The integrity that an import map gives a module, and the Integrity-Policy header, which refuses what has none.
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const create = (path, body, type, headers = {}) =>
+            server.createEcho("GET", `/integrity-policy/${path}`, {
+                status: 200,
+                headers: { "Content-Type": type, "Access-Control-Allow-Origin": "*", ...headers },
+                body,
+            });
+
+        const right = "sha256-u5HeLqNNEHXUZW7jt/5SgYmDx/D4T8n0nbuOO5DF0CQ=";
+        const wrong = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
+        const script = await create("script.js", "window.ran.push('module');", "text/javascript");
+        const style = await create("style.css", "body { color: green; }", "text/css");
+        const styleIntegrity = "sha256-34R/pPyqWU+hYIpOvu+8MYyvdQPQB+u/zjDetxbcOa4=";
+
+        const tests = `<script>
+            window.ran = [];
+            const load = (name, attributes) => new Promise(resolve => {
+                const element = document.createElement(name);
+                Object.assign(element, attributes);
+                element.onload = () => resolve("loaded");
+                element.onerror = () => resolve("blocked");
+                document.head.append(element);
+            });
+            const importScript = () => import(${JSON.stringify(script)}).then(() => "loaded", () => "blocked");
+            onmessage = async ({ data: integrity }) => {
+                const log = (...parts) => parent.postMessage(parts.join(" "), "*");
+                if (integrity !== null) {
+                    const map = document.createElement("script");
+                    map.type = "importmap";
+                    map.textContent = JSON.stringify({ integrity: { [${JSON.stringify(script)}]: integrity } });
+                    document.head.append(map);
+                }
+                log("import():", await importScript());
+                if (integrity === null) {
+                    log("script:", await load("script", { src: ${JSON.stringify(script)} }));
+                    log("script with integrity:", await load("script", { src: ${JSON.stringify(script)}, integrity: ${JSON.stringify(right)}, crossOrigin: "anonymous" }));
+                    log("style sheet:", await load("link", { rel: "stylesheet", href: ${JSON.stringify(style)} }));
+                    log("style sheet with integrity:", await load("link", { rel: "stylesheet", href: ${JSON.stringify(style)}, integrity: ${JSON.stringify(styleIntegrity)}, crossOrigin: "anonymous" }));
+                }
+                parent.postMessage("done", "*");
+            };
+            parent.postMessage("ready", "*");
+        <\/script>`;
+
+        let sendMessage;
+        addEventListener("message", event => sendMessage(event.data));
+        for (const policy of [null, "blocked-destinations=(script)", "blocked-destinations=(script style), sources=(inline)", "blocked-destinations=(script), sources=(other)"]) {
+            const headers = policy ? { "Integrity-Policy": policy } : {};
+            const page = await create(`page-${policy?.length ?? 0}.html`, tests, "text/html", headers);
+            for (const [name, integrity] of [["no import map", null], ["right integrity", right], ["wrong integrity", wrong]]) {
+                println(`${policy ?? "no policy"}, ${name}:`);
+                const frame = document.createElement("iframe");
+                await new Promise(resolve => {
+                    sendMessage = message => {
+                        if (message === "ready")
+                            frame.contentWindow.postMessage(integrity, "*");
+                        else if (message === "done")
+                            resolve();
+                        else
+                            println(`  ${message}`);
+                    };
+                    frame.src = page;
+                    document.body.append(frame);
+                });
+                frame.remove();
+            }
+        }
+    });
+</script>

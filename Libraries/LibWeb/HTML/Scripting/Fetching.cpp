@@ -20,6 +20,9 @@
 #include <LibTextCodec/Decoder.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/Bindings/PrincipalHostDefined.h>
+#include <LibWeb/ContentSecurityPolicy/BlockingAlgorithms.h>
+#include <LibWeb/ContentSecurityPolicy/FetchIntegration.h>
+#include <LibWeb/ContentSecurityPolicy/PolicyList.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOMURL/DOMURL.h>
 #include <LibWeb/Fetch/Fetching/ClientContextSnapshots.h>
@@ -30,6 +33,7 @@
 #include <LibWeb/Fetch/Infrastructure/HTTP/ResponseView.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/HTMLScriptElement.h>
+#include <LibWeb/HTML/PolicyContainers.h>
 #include <LibWeb/HTML/PotentialCORSRequest.h>
 #include <LibWeb/HTML/Scripting/ClassicScript.h>
 #include <LibWeb/HTML/Scripting/CompiledScriptCache.h>
@@ -42,9 +46,12 @@
 #include <LibWeb/Platform/EventLoopPlugin.h>
 #include <LibWeb/Platform/ThreadPoolWork.h>
 #include <LibWeb/ReferrerPolicy/AbstractOperations.h>
+#include <LibWeb/UpgradeInsecureRequests/AbstractOperations.h>
 #include <LibWebCommon/Fetch/Infrastructure/URL.h>
 #include <LibWebCommon/Infra/Strings.h>
 #include <LibWebCommon/MimeSniff/MimeType.h>
+
+GC_UNTRACED_CAPTURE(Core::ImmutableBytes);
 
 namespace Web::HTML {
 
@@ -65,6 +72,13 @@ static ReadonlyBytes body_bytes_view(Fetch::Infrastructure::FetchAlgorithms::Bod
     return body_bytes.get<Core::ImmutableBytes>().bytes();
 }
 
+// Whether the UTF-8 encoding of the text that these bytes decode to is these bytes again.
+static bool source_text_encodes_to(ReadonlyBytes bytes)
+{
+    static constexpr Array<u8, 3> byte_order_mark { 0xEF, 0xBB, 0xBF };
+    return !bytes.starts_with(byte_order_mark) && Utf8View { StringView { bytes } }.validate(AllowLonelySurrogates::No);
+}
+
 static ByteBuffer take_body_bytes_as_byte_buffer(Fetch::Infrastructure::FetchAlgorithms::BodyBytes& body_bytes)
 {
     return body_bytes.get<Core::ImmutableBytes>().copy_to_byte_buffer().release_value_but_fixme_should_propagate_errors();
@@ -79,7 +93,7 @@ static Optional<CompiledScriptCacheKey> compiled_script_cache_key(Fetch::Infrast
     if (!HTTP::is_cacheable(request.method(), request.header_list()) || !HTTP::is_cacheable(status_code, response_headers))
         return {};
 
-    auto partition = Fetch::Fetching::http_cache_partition(request);
+    auto partition = Fetch::Fetching::http_cache_partition(request, HTTP::Cookie::IncludeCredentials::Yes);
     if (!partition.has_value())
         return {};
 
@@ -866,8 +880,10 @@ void fetch_single_module_script(JS::Realm& realm,
         //     options.
         if (mime_type.has_value() && mime_type->essence() == "application/wasm"sv && module_type == "javascript-or-wasm"sv) {
             module_script = ModuleScript::create_a_webassembly_module_script(url.to_byte_string(), take_body_bytes_as_byte_buffer(body_bytes), settings_object, response->url().value_or({})).release_value_but_fixme_should_propagate_errors();
-            if (module_script)
+            if (module_script) {
                 module_script->set_fetch_options(options);
+                module_script->set_integrity_source(body_bytes.get<Core::ImmutableBytes>());
+            }
         }
 
         // 7. Otherwise
@@ -890,15 +906,26 @@ void fetch_single_module_script(JS::Realm& realm,
                 auto module_type_string = module_type;
                 auto source_filename = utf16_string_from_url_ascii(url_string.view());
 
+                // NB: Source text that encodes to the bytes it was decoded from stands in for them when an integrity
+                //     has to be checked later. That is almost any, so the bytes are rarely kept.
+                Optional<Core::ImmutableBytes> bytes_differing_from_source;
+                if (!source_text_encodes_to(body_bytes_view(body_bytes)))
+                    bytes_differing_from_source = body_bytes.get<Core::ImmutableBytes>();
+
                 auto cache_key = compiled_script_cache_key(request, url, internal_response->status(), internal_response->header_list(), JS::ProgramType::Module, 0);
 
                 compile_off_thread(settings_object, move(source_filename), move(source_text), JS::ProgramType::Module, 0, move(cache_key),
-                    GC::create_function(GC::Heap::the(), GC::captures(url, move(url_string), move(response_url), move(module_type_string), options, settings_object), [](URL::URL& url, ByteString& url_string, URL::URL& response_url, Utf16String& module_type_string, ScriptFetchOptions& options, EnvironmentSettingsObject& settings_object, OffThreadCompiledProgram result, NonnullRefPtr<JS::SourceCode const> source_code) {
+                    GC::create_function(GC::Heap::the(), GC::captures(url, move(url_string), move(response_url), move(module_type_string), options, settings_object, move(bytes_differing_from_source)), [](URL::URL& url, ByteString& url_string, URL::URL& response_url, Utf16String& module_type_string, ScriptFetchOptions& options, EnvironmentSettingsObject& settings_object, Optional<Core::ImmutableBytes>& bytes_differing_from_source, OffThreadCompiledProgram result, NonnullRefPtr<JS::SourceCode const> source_code) {
                         auto module_script = result.compiled
                             ? ModuleScript::create_from_pre_compiled(url_string, source_code, settings_object, move(response_url), move(result.compiled)).release_value_but_fixme_should_propagate_errors()
                             : ModuleScript::create_from_pre_parsed(url_string, source_code, settings_object, move(response_url), move(result.parsed)).release_value_but_fixme_should_propagate_errors();
-                        if (module_script)
+                        if (module_script) {
                             module_script->set_fetch_options(options);
+                            if (bytes_differing_from_source.has_value())
+                                module_script->set_integrity_source(bytes_differing_from_source.release_value());
+                            else
+                                module_script->set_integrity_source(source_code);
+                        }
                         settings_object.module_map().complete_fetch(url, module_type_string, module_script);
                     }));
                 return;
@@ -936,12 +963,73 @@ void fetch_single_module_script(JS::Realm& realm,
     }
 }
 
+enum class VerifyIntegrity : u8 {
+    No,
+    Yes,
+};
+
+enum class ModuleScriptReuse : u8 {
+    Blocked,
+    Allowed,
+    AllowedIfIntegrityMatches,
+};
+
+// Checks a script element's use of a module script that is in the module map, or on its way there, against the Content
+// Security Policy, as a fetch for the element would be checked.
+static ModuleScriptReuse check_reuse_of_module_script(JS::Realm& realm, URL::URL const& url, EnvironmentSettingsObject& settings_object, ScriptFetchOptions const& options)
+{
+    auto policy_container = settings_object.policy_container();
+    if (policy_container->csp_list.policies().is_empty())
+        return ModuleScriptReuse::Allowed;
+
+    auto request = Fetch::Infrastructure::Request::create();
+    request->set_url(url);
+    request->set_mode(Fetch::Infrastructure::Request::Mode::CORS);
+    request->set_client(Fetch::Fetching::request_client(FetchClient { GC::Ref { settings_object } }));
+    request->set_origin(settings_object.origin());
+    request->set_policy_container(policy_container->clone());
+    request->set_destination(Fetch::Infrastructure::Request::Destination::Script);
+    request->set_initiator_type(Fetch::Infrastructure::Request::InitiatorType::Script);
+    set_up_module_script_request(request, options);
+
+    auto report_violation = ContentSecurityPolicy::violation_reporter_for_request(realm, request);
+    ContentSecurityPolicy::report_content_security_policy_violations_for_request(request, report_violation);
+    UpgradeInsecureRequests::upgrade_request_to_a_potentially_trustworthy_url_if_appropriate(request);
+    if (ContentSecurityPolicy::should_request_be_blocked_by_content_security_policy(request, report_violation) == ContentSecurityPolicy::Directives::Directive::Result::Blocked)
+        return ModuleScriptReuse::Blocked;
+
+    // NB: A policy can allow a request for its integrity metadata alone, trusting the fetch to enforce that. The fetch
+    //     that the module script came from may have had other metadata, or none.
+    if (options.integrity_metadata.is_empty())
+        return ModuleScriptReuse::Allowed;
+    request->set_integrity_metadata({});
+    auto is_blocked_without_integrity = ContentSecurityPolicy::should_request_be_blocked_by_content_security_policy(request, [](auto) { }) == ContentSecurityPolicy::Directives::Directive::Result::Blocked;
+    return is_blocked_without_integrity ? ModuleScriptReuse::AllowedIfIntegrityMatches : ModuleScriptReuse::Allowed;
+}
+
 // https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-module-script-tree
 void fetch_external_module_script_graph(JS::Realm& realm, URL::URL const& url, EnvironmentSettingsObject& settings_object, ScriptFetchOptions const& options, OnFetchScriptComplete on_complete)
 {
-    auto steps = create_on_fetch_script_complete(GC::Heap::the(), GC::captures(realm, settings_object, on_complete), [](auto& realm, auto& settings_object, auto& on_complete, GC::Ptr<Script> result) {
+    // INTEROP: A module script that the module map already has, for example from a modulepreload, is not fetched again,
+    //          so nothing would check it against the Content Security Policy as the script element asks for it. Other
+    //          browsers do that check.
+    auto verify_integrity = VerifyIntegrity::No;
+    if (settings_object.module_map().get(url, u"javascript-or-wasm"sv).has_value()) {
+        switch (check_reuse_of_module_script(realm, url, settings_object, options)) {
+        case ModuleScriptReuse::Blocked:
+            on_complete->function()(nullptr);
+            return;
+        case ModuleScriptReuse::AllowedIfIntegrityMatches:
+            verify_integrity = VerifyIntegrity::Yes;
+            break;
+        case ModuleScriptReuse::Allowed:
+            break;
+        }
+    }
+
+    auto steps = create_on_fetch_script_complete(GC::Heap::the(), GC::captures(realm, settings_object, verify_integrity, options.integrity_metadata, on_complete), [](auto& realm, auto& settings_object, auto& verify_integrity, auto& integrity_metadata, auto& on_complete, GC::Ptr<Script> result) {
         // 1. If result is null, run onComplete given null, and abort these steps.
-        if (!result) {
+        if (!result || (verify_integrity == VerifyIntegrity::Yes && !as<ModuleScript>(*result).matches_integrity(integrity_metadata))) {
             on_complete->function()(nullptr);
             return;
         }

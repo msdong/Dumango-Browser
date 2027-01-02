@@ -19,6 +19,8 @@ ErrorOr<void> encode(Encoder& encoder, Web::HTML::SerializedPolicyContainer cons
     TRY(encoder.encode(serialized_policy_container.force_load_at_top));
     TRY(encoder.encode(serialized_policy_container.insecure_requests_policy));
     TRY(encoder.encode(serialized_policy_container.upgrade_insecure_navigations_set));
+    TRY(encoder.encode(serialized_policy_container.integrity_policy_blocks_scripts));
+    TRY(encoder.encode(serialized_policy_container.integrity_policy_blocks_styles));
 
     return {};
 }
@@ -34,6 +36,8 @@ ErrorOr<Web::HTML::SerializedPolicyContainer> decode(Decoder& decoder)
     serialized_policy_container.force_load_at_top = TRY(decoder.decode<bool>());
     serialized_policy_container.insecure_requests_policy = TRY(decoder.decode<Web::UpgradeInsecureRequests::InsecureRequestsPolicy>());
     serialized_policy_container.upgrade_insecure_navigations_set = TRY(decoder.decode<Web::UpgradeInsecureRequests::UpgradeInsecureNavigationsSet>());
+    serialized_policy_container.integrity_policy_blocks_scripts = TRY(decoder.decode<bool>());
+    serialized_policy_container.integrity_policy_blocks_styles = TRY(decoder.decode<bool>());
 
     return serialized_policy_container;
 }

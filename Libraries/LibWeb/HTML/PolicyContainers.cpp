@@ -30,8 +30,9 @@ NonnullRefPtr<PolicyContainer> PolicyContainer::create()
 bool url_requires_storing_the_policy_container_in_history(URL::URL const& url)
 {
     // 1. If url's scheme is "blob", then return false.
-    if (url.scheme() == "blob"sv)
-        return false;
+    // INTEROP: We store it. A document of a blob: URL has the policy container of its navigation's initiator, and a
+    //          traversal back to it has another initiator, or none, whose policies would replace the document's own.
+    //          Other browsers keep the policies as well.
 
     // 2. If url is local, then return true.
     // 3. Return false.
@@ -83,7 +84,8 @@ NonnullRefPtr<PolicyContainer> create_a_policy_container_from_a_fetch_response(G
         }
     }
 
-    // FIXME: 6. Parse Integrity-Policy headers with response and result.
+    // 6. Parse Integrity-Policy headers with response and result.
+    SRI::parse_integrity_policy_headers(*response->header_list(), *result);
 
     // 7. Return result.
     return result;
@@ -96,6 +98,7 @@ NonnullRefPtr<PolicyContainer> create_a_policy_container_from_serialized_policy_
     result->embedder_policy = serialized_policy_container.embedder_policy;
     result->referrer_policy = serialized_policy_container.referrer_policy;
     result->force_load_at_top = serialized_policy_container.force_load_at_top;
+    result->integrity_policy = SRI::IntegrityPolicy::create_blocking(serialized_policy_container.integrity_policy_blocks_scripts, serialized_policy_container.integrity_policy_blocks_styles);
     // NB: A serialized policy container holds its effective insecure requests policy and set, which the result inherits.
     result->inherit_insecure_requests_policy(serialized_policy_container.insecure_requests_policy, serialized_policy_container.upgrade_insecure_navigations_set);
     return result;
@@ -209,6 +212,8 @@ SerializedPolicyContainer PolicyContainer::serialize() const
         .force_load_at_top = force_load_at_top,
         .insecure_requests_policy = insecure_requests_policy(),
         .upgrade_insecure_navigations_set = upgrade_insecure_navigations_set(),
+        .integrity_policy_blocks_scripts = integrity_policy.blocked_destinations.contains_slow(Fetch::Infrastructure::Request::Destination::Script),
+        .integrity_policy_blocks_styles = integrity_policy.blocked_destinations.contains_slow(Fetch::Infrastructure::Request::Destination::Style),
     };
 }
 

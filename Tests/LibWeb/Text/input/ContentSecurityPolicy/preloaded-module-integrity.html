@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<script nonce="t" src="../include.js"></script>
+<script nonce="t">
+    globalThis.ran = [];
+    const results = [];
+    document.addEventListener("load", event => results.push(`${event.target.id}: loaded`), true);
+    document.addEventListener("error", event => results.push(`${event.target.id}: blocked`), true);
+</script>
+<link rel="modulepreload" href="data:text/javascript,globalThis.ran.push('other')">
+<link rel="modulepreload" href="data:text/javascript,globalThis.ran.push('same')">
+<link rel="modulepreload" href="data:text/javascript,%EF%BB%BFglobalThis.ran.push('mark')">
+<link rel="modulepreload" href="data:text/javascript,globalThis.ran.push('none')" integrity="sha256-nxv02TDb0k2IbQUAQWwpmXboWGQx3m19932Zh0w+Ef8=">
+<script id="preloaded-without-the-integrity-it-does-not-match" type="module" src="data:text/javascript,globalThis.ran.push('other')" integrity="sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="></script>
+<script id="preloaded-without-the-integrity-it-matches" type="module" src="data:text/javascript,globalThis.ran.push('same')" integrity="sha256-aWSfWsuQmFxu6TLSHeXA6jbdnn4CX6unXRsdWKjjaYc="></script>
+<script id="byte-order-mark-counts-for-the-integrity" type="module" src="data:text/javascript,%EF%BB%BFglobalThis.ran.push('mark')" integrity="sha256-6fS+YqCe/JnJNuusoEZi/zPKfcikLT2TDysR3vQ1VQQ="></script>
+<script id="preloaded-but-not-allowed-itself" type="module" src="data:text/javascript,globalThis.ran.push('none')"></script>
+<script nonce="t">
+    // The policy allows a module script of the markup for its integrity alone. A module that was preloaded is not fetched
+    // again, and still has to match that integrity.
+    asyncTest(done => {
+        addEventListener("load", () => {
+            setTimeout(() => {
+                for (const result of results.filter(result => !result.startsWith("undefined") && !result.startsWith(":")).sort())
+                    println(result);
+                println(`ran: ${globalThis.ran.sort().join(", ")}`);
+                done();
+            }, 0);
+        });
+    });
+</script>

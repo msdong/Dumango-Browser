@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/Utf16View.h>
+#include <LibCore/ImmutableBytes.h>
 #include <LibJS/Runtime/HostModule.h>
 #include <LibJS/ScriptCompilation.h>
 #include <LibJS/SourceTextModule.h>
@@ -44,6 +45,11 @@ public:
 
     ModuleScriptRecord record() const { return m_record; }
 
+    // What the script was fetched as: its source code, if that encodes to the fetched bytes, and otherwise those bytes.
+    using IntegritySource = Variant<Empty, NonnullRefPtr<JS::SourceCode const>, Core::ImmutableBytes>;
+    void set_integrity_source(IntegritySource source) { m_integrity_source = move(source); }
+    bool matches_integrity(Utf16View integrity_metadata) const;
+
 protected:
     ModuleScript(Optional<URL::URL> base_url, ByteString filename, EnvironmentSettingsObject&);
     ModuleScript(Optional<URL::URL> base_url, ByteString filename, Utf16String display_filename, EnvironmentSettingsObject&);
@@ -55,6 +61,7 @@ private:
     virtual void visit_edges(JS::Cell::Visitor&) override;
 
     ModuleScriptRecord m_record;
+    IntegritySource m_integrity_source;
 
     size_t m_fetch_internal_request_count { 0 };
     size_t m_completed_fetch_internal_request_count { 0 };

@@ -13,6 +13,7 @@
 #include <LibWeb/HTML/Scripting/Fetching.h>
 #include <LibWeb/HTML/Scripting/ModuleScript.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
+#include <LibWeb/SRI/SRI.h>
 #include <LibWeb/WebAssembly/WebAssembly.h>
 #include <LibWeb/WebIDL/DOMException.h>
 #include <LibWeb/WebIDL/ExceptionOr.h>
@@ -265,6 +266,23 @@ WebIDL::ExceptionOr<GC::Ptr<ModuleScript>> ModuleScript::create_a_webassembly_mo
 
     // 10. Return script.
     return script;
+}
+
+bool ModuleScript::matches_integrity(Utf16View integrity_metadata) const
+{
+    auto bytes = m_integrity_source.visit(
+        [](Empty) -> ErrorOr<ByteBuffer> { return Error::from_string_literal("The fetched bytes are not known"); },
+        [](NonnullRefPtr<JS::SourceCode const> const& source_code) -> ErrorOr<ByteBuffer> {
+            auto code = source_code->code();
+            auto source = TRY(code.utf16_view().to_utf8());
+            return ByteBuffer::copy(source.bytes());
+        },
+        [](Core::ImmutableBytes const& bytes) -> ErrorOr<ByteBuffer> { return bytes.copy_to_byte_buffer(); });
+    if (bytes.is_error())
+        return false;
+
+    auto matches = SRI::do_bytes_match_metadata_list(bytes.value(), integrity_metadata);
+    return !matches.is_error() && matches.value();
 }
 
 // https://html.spec.whatwg.org/multipage/webappapis.html#run-a-module-script
